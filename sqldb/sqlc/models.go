@@ -34,6 +34,14 @@ type Bolt12Invoice struct {
 	Envelope  []byte
 }
 
+type Bolt12Payment struct {
+	IdempotencyKey []byte
+	PaymentID      sql.NullInt64
+	OfferHash      []byte
+	ParamsHash     []byte
+	CreatedAt      time.Time
+}
+
 type ChainParam struct {
 	SingleRow bool
 	Network   string
