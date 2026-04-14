@@ -70,6 +70,14 @@ func TestHandleInvoiceRequest_FullFlow(t *testing.T) {
 	sent, err := bolt12.DecodeInvoice(replier.replies[0])
 	require.NoError(t, err)
 
+	// A payer accepts the reply, which covers the signature, the mirror
+	// against the request and the expiry.
+	sentReq, err := bolt12.DecodeInvoiceRequest(invreqBytes)
+	require.NoError(t, err)
+	require.NoError(t, ValidateInvoiceReply(
+		sent, sentReq, nil, testChainHash(), time.Now(),
+	))
+
 	amount := sent.InvoiceAmount.UnwrapOrFailV(t)
 	require.EqualValues(t, 10000, amount)
 
