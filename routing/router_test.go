@@ -3360,3 +3360,165 @@ func TestResumePaymentsSkipsCleanStoreInExternalMode(t *testing.T) {
 
 	mockControl.AssertExpectations(t)
 }
+
+// TestFindBlindedMessagePaths tests that FindBlindedMessagePaths filters nodes
+// by OnionMessagesOptional (bit 39) rather than RouteBlindingOptional (bit 25),
+// and returns paths without probability-based ranking.
+func TestFindBlindedMessagePaths(t *testing.T) {
+	t.Parallel()
+
+	omFeatureBits := []lnwire.FeatureBit{
+		lnwire.OnionMessagesOptional,
+	}
+
+	// Create the graph:
+	//
+	//	E -- A -- B -- D
+	//	          |
+	//	          C
+	//
+	// All nodes advertise OnionMessagesOptional (bit 39) but NOT
+	// RouteBlindingOptional (bit 25). This means FindBlindedPaths
+	// would find nothing, while FindBlindedMessagePaths should work.
+	featuresWithOM := lnwire.NewFeatureVector(
+		lnwire.NewRawFeatureVector(omFeatureBits...),
+		lnwire.Features,
+	)
+
+	policyWithOM := &testChannelPolicy{
+		Expiry:   144,
+		FeeRate:  400,
+		MinHTLC:  1,
+		MaxHTLC:  100000000,
+		Features: featuresWithOM,
+	}
+
+	testChannels := []*testChannel{
+		symmetricTestChannel(
+			"eve", "alice", 100000, policyWithOM, 1,
+		),
+		symmetricTestChannel(
+			"alice", "bob", 100000, policyWithOM, 2,
+		),
+		symmetricTestChannel(
+			"bob", "dave", 100000, policyWithOM, 3,
+		),
+		symmetricTestChannel(
+			"bob", "charlie", 100000, policyWithOM, 4,
+		),
+	}
+
+	testGraph, err := createTestGraphFromChannels(
+		t, true, testChannels, "dave", omFeatureBits...,
+	)
+	require.NoError(t, err)
+
+	ctx := createTestCtxFromGraphInstance(t, 101, testGraph)
+
+	dave := ctx.aliases["dave"]
+
+	assertPaths := func(paths []*route.Route,
+		expectedPaths []string) {
+
+		t.Helper()
+
+		require.Len(t, paths, len(expectedPaths))
+
+		actualPaths := make(map[string]bool)
+		for _, path := range paths {
+			label := getAliasFromPubKey(
+				path.SourcePubKey, ctx.aliases,
+			) + ","
+
+			for _, hop := range path.Hops {
+				label += getAliasFromPubKey(
+					hop.PubKeyBytes, ctx.aliases,
+				) + ","
+			}
+
+			actualPaths[strings.TrimRight(label, ",")] = true
+		}
+
+		for _, expected := range expectedPaths {
+			require.True(
+				t, actualPaths[expected],
+				"expected path %q not found in %v",
+				expected, actualPaths,
+			)
+		}
+	}
+
+	tests := []struct {
+		name         string
+		restrictions BlindedMessagePathRestrictions
+		want         []string
+		wantLen      int
+	}{
+		{
+			// No path starts at dave, since such a path names
+			// dave.
+			name: "one hop",
+			restrictions: BlindedMessagePathRestrictions{
+				MinNumHops:  1,
+				NumHops:     1,
+				MaxNumPaths: 5,
+			},
+			want: []string{"bob,dave"},
+		},
+		{
+			name: "zero real hops",
+			restrictions: BlindedMessagePathRestrictions{
+				NumHops:     1,
+				MaxNumPaths: 5,
+			},
+			want: []string{"bob,dave", "dave"},
+		},
+		{
+			name: "two hops",
+			restrictions: BlindedMessagePathRestrictions{
+				MinNumHops:  1,
+				NumHops:     2,
+				MaxNumPaths: 10,
+			},
+			want: []string{"bob,dave", "alice,bob,dave"},
+		},
+		{
+			name: "one path",
+			restrictions: BlindedMessagePathRestrictions{
+				MinNumHops:  1,
+				NumHops:     2,
+				MaxNumPaths: 1,
+			},
+			wantLen: 1,
+		},
+		{
+			name: "omitted node",
+			restrictions: BlindedMessagePathRestrictions{
+				MinNumHops:  1,
+				NumHops:     2,
+				MaxNumPaths: 10,
+				NodeOmissionSet: fn.NewSet(
+					ctx.aliases["alice"],
+				),
+			},
+			want: []string{"bob,dave"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			routes, err := ctx.router.FindBlindedMessagePaths(
+				dave, &tc.restrictions,
+			)
+			require.NoError(t, err)
+
+			if tc.want == nil {
+				require.Len(t, routes, tc.wantLen)
+
+				return
+			}
+
+			assertPaths(routes, tc.want)
+		})
+	}
+}
