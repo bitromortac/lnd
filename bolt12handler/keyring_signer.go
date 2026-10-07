@@ -54,7 +54,7 @@ func (s *KeyRingSigner) SignSchnorr(key KeyRef, tag string,
 	msg []byte) ([64]byte, error) {
 
 	sig, err := s.keyRing.SignMessageSchnorr(
-		s.keyLoc, msg, false, nil, key.MulTweak, []byte(tag),
+		s.keyLoc, msg, false, key.AddTweak, key.MulTweak, []byte(tag),
 	)
 	if err != nil {
 		return [64]byte{}, fmt.Errorf("sign %s: %w", tag, err)

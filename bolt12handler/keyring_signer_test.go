@@ -44,8 +44,9 @@ func TestKeyRingSignerSignSchnorr(t *testing.T) {
 	nodeKey := testKey(t)
 	signer := testKeyRingSigner(nodeKey)
 
-	var mulTweak [32]byte
+	var mulTweak, addTweak [32]byte
 	mulTweak[31] = 0x05
+	addTweak[0] = 0xAB
 
 	tests := []struct {
 		name string
@@ -57,6 +58,17 @@ func TestKeyRingSignerSignSchnorr(t *testing.T) {
 		{
 			name: "multiplicative tweak",
 			key:  KeyRef{MulTweak: mulTweak[:]},
+		},
+		{
+			name: "additive tweak",
+			key:  KeyRef{AddTweak: addTweak[:]},
+		},
+		{
+			name: "both tweaks",
+			key: KeyRef{
+				MulTweak: mulTweak[:],
+				AddTweak: addTweak[:],
+			},
 		},
 	}
 

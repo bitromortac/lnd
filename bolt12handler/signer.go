@@ -2,6 +2,7 @@ package bolt12handler
 
 import (
 	"github.com/btcsuite/btcd/btcec/v2"
+	"github.com/btcsuite/btcd/txscript/v2"
 	"github.com/lightningnetwork/lnd/keychain"
 )
 
@@ -9,8 +10,12 @@ import (
 // is the node key itself.
 type KeyRef struct {
 	// MulTweak is an optional 32-byte scalar that multiplies the node key
-	// modulo the curve order.
+	// modulo the curve order. It applies before AddTweak.
 	MulTweak []byte
+
+	// AddTweak is an optional tweak that is applied as BIP 341 tweaks an
+	// internal key, so the key becomes k + H_TapTweak(P || AddTweak).
+	AddTweak []byte
 }
 
 // Signer signs BOLT 12 messages with the node key or a key derived from it.
@@ -46,6 +51,10 @@ func tweakPubKey(nodePub *btcec.PublicKey,
 		}
 	}
 
+	if len(key.AddTweak) > 0 {
+		pub = txscript.ComputeTaprootOutputKey(pub, key.AddTweak)
+	}
+
 	return pub, nil
 }
 
@@ -62,6 +71,10 @@ func tweakPrivKey(nodeKey *btcec.PrivateKey,
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	if len(key.AddTweak) > 0 {
+		privKey = txscript.TweakTaprootPrivKey(*privKey, key.AddTweak)
 	}
 
 	return privKey, nil
