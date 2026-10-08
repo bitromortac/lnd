@@ -30,6 +30,10 @@ func devCommands() []cli.Command {
 		ListOffersCommand,
 		DisableOfferCommand,
 		PayOfferCommand,
+		CreateInvoiceRequestCommand,
+		SendInvoiceCommand,
+		ListInvoiceRequestsCommand,
+		ApproveInvoiceRequestPaymentCommand,
 	}
 }
 
