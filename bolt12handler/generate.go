@@ -3,6 +3,7 @@ package bolt12handler
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"math/bits"
@@ -136,14 +137,18 @@ type InvoiceResult struct {
 	// PathID is the 32-byte path identifier embedded in the blinded path.
 	// Used as payment_addr for invoice lookup.
 	PathID [32]byte
+
+	// Envelope is the invoice envelope of the invoice. It goes into the
+	// invoice row, together with the invoice.
+	Envelope []byte
 }
 
 // GenerateInvoice creates a BOLT 12 invoice in response to a validated invoice
-// request. The invoice mirrors the request. The invoice envelope records
-// offerHash, the hash of the offer that the request answers. If
-// cfg.PathBuilder is nil or fails, the invoice uses a single-hop blinded path
-// to this node, unless the offer hides the node. An invoice that hides the
-// node never names it, so it fails with errNoBlindedOfferPath instead.
+// request that answers an offer. The invoice mirrors the request. The invoice
+// envelope records offerHash, the hash of the offer that the request answers.
+// If cfg.PathBuilder is nil or fails, the invoice uses a single-hop blinded
+// path to this node, unless the offer hides the node. An invoice that hides
+// the node never names it, so it fails with errNoBlindedOfferPath instead.
 // arrivalKey is the key behind the blinded node id that the request arrived
 // at, and an offer without offer_issuer_id needs it. If ctx ends during the
 // path search, GenerateInvoice returns the error of ctx.
@@ -167,6 +172,93 @@ func GenerateInvoice(ctx context.Context, cfg *InvoiceConfig,
 		return nil, err
 	}
 
+	// The envelope carries the invoice state for stateless BOLT 12
+	// settlement.
+	secrets, err := newInvoiceSecrets(cfg, ir, fn.Some(offerHash))
+	if err != nil {
+		return nil, err
+	}
+
+	// The path id authenticates the envelope and gives the preimage, so
+	// the node stores nothing until the payment arrives.
+	binding := EnvelopeBinding(secrets.envelope)
+	secrets.pathID, err = cfg.PathIDKey.newPaymentPathID(binding)
+	if err != nil {
+		return nil, err
+	}
+	preimage, ok := cfg.PathIDKey.checkPaymentPathID(
+		secrets.pathID[:], binding,
+	)
+	if !ok {
+		return nil, errors.New("new payment path id does not verify")
+	}
+	secrets.preimage = preimage
+
+	return generateInvoice(
+		ctx, cfg, ir, invoiceNodeID, signingKey, secrets,
+		secrets.envelope,
+	)
+}
+
+// GenerateOfferlessInvoice builds a signed BOLT 12 invoice for an invoice
+// request without an offer, which a payer published as an offer to send
+// money. The operator starts this flow, so the caller stores the invoice at
+// once, and its payment paths carry no envelope. The invoice is signed under
+// the node key, because the spec leaves invoice_node_id to the payee for such
+// a request and the node key is what the payer can confirm out of band. If ctx
+// ends during the path search, GenerateOfferlessInvoice returns the error of
+// ctx.
+func GenerateOfferlessInvoice(ctx context.Context, cfg *InvoiceConfig,
+	ir *bolt12.InvoiceRequest) (*InvoiceResult, error) {
+
+	if ir.OfferIssuerID.IsSome() || ir.OfferPaths.IsSome() {
+		return nil, ErrNotOfferless
+	}
+
+	secrets, err := newInvoiceSecrets(cfg, ir, fn.None[[32]byte]())
+	if err != nil {
+		return nil, err
+	}
+
+	// The stored invoice holds the preimage, so the path id only has to
+	// be unique.
+	if _, err := rand.Read(secrets.preimage[:]); err != nil {
+		return nil, fmt.Errorf("generate preimage: %w", err)
+	}
+	if _, err := rand.Read(secrets.pathID[:]); err != nil {
+		return nil, fmt.Errorf("generate path_id: %w", err)
+	}
+
+	return generateInvoice(
+		ctx, cfg, ir, cfg.Signer.NodePubKey(), KeyRef{}, secrets, nil,
+	)
+}
+
+// invoiceSecrets holds the values of an invoice that its payment paths carry
+// or that settle it.
+type invoiceSecrets struct {
+	// amount is the invoice amount in millisatoshis.
+	amount uint64
+
+	// now is the creation time of the invoice.
+	now time.Time
+
+	// envelope is the invoice envelope.
+	envelope []byte
+
+	// pathID is the path id of the final hop of each payment path.
+	pathID [pathIDLen]byte
+
+	// preimage is the payment preimage.
+	preimage lntypes.Preimage
+}
+
+// newInvoiceSecrets returns the amount, the creation time and the invoice
+// envelope of an invoice for the request. The envelope and the invoice share
+// the creation time.
+func newInvoiceSecrets(cfg *InvoiceConfig, ir *bolt12.InvoiceRequest,
+	offerHash fn.Option[[32]byte]) (*invoiceSecrets, error) {
+
 	payerID, err := ir.InvreqPayerID.ValOpt().UnwrapOrErr(
 		errMissingPayerID,
 	)
@@ -185,15 +277,14 @@ func GenerateInvoice(ctx context.Context, cfg *InvoiceConfig,
 		ir.InvreqPayerNote.ValOpt().UnwrapOr(nil),
 	)
 
-	// The envelope carries the invoice state for stateless BOLT 12
-	// settlement. The envelope and the invoice share the creation time.
 	invoiceAmount, err := computeInvoiceAmount(ir)
 	if err != nil {
 		return nil, err
 	}
+
 	now := cfg.Clock.Now()
 	invoiceEnvelope, err := envelope.Encode(&envelope.Data{
-		OfferHash: fn.Some(offerHash),
+		OfferHash: offerHash,
 		PayerID:   [33]byte(payerID.SerializeCompressed()),
 		CreatedAt: uint64(now.Unix()),
 		Amount:    invoiceAmount,
@@ -204,18 +295,28 @@ func GenerateInvoice(ctx context.Context, cfg *InvoiceConfig,
 		return nil, fmt.Errorf("encode envelope: %w", err)
 	}
 
-	// The path id authenticates the envelope and gives the preimage, so
-	// the node stores nothing until the payment arrives.
-	binding := EnvelopeBinding(invoiceEnvelope)
-	pathID, err := cfg.PathIDKey.newPaymentPathID(binding)
-	if err != nil {
-		return nil, err
-	}
-	preimage, ok := cfg.PathIDKey.checkPaymentPathID(pathID[:], binding)
-	if !ok {
-		return nil, errors.New("new payment path id does not verify")
-	}
-	paymentHash := preimage.Hash()
+	return &invoiceSecrets{
+		amount:   invoiceAmount,
+		now:      now,
+		envelope: invoiceEnvelope,
+	}, nil
+}
+
+// generateInvoice builds the payment paths of an invoice for the request and
+// signs the invoice under the given identity. The final hop of each payment
+// path carries pathEnvelope, which is nil for an invoice that the node stores
+// at once.
+func generateInvoice(ctx context.Context, cfg *InvoiceConfig,
+	ir *bolt12.InvoiceRequest, invoiceNodeID *btcec.PublicKey,
+	signingKey KeyRef, secrets *invoiceSecrets,
+	pathEnvelope []byte) (*InvoiceResult, error) {
+
+	var (
+		invoiceAmount = secrets.amount
+		pathID        = secrets.pathID
+		paymentHash   = secrets.preimage.Hash()
+		err           error
+	)
 
 	// An invoice signed under a blinded node id hides our node, so none of
 	// its payment paths may start at our node.
@@ -224,7 +325,7 @@ func GenerateInvoice(ctx context.Context, cfg *InvoiceConfig,
 	var pathResult *PaymentPathResult
 	if cfg.PathBuilder != nil {
 		pathResult, err = cfg.PathBuilder.BuildPaymentPaths(
-			ctx, invoiceAmount, pathID[:], invoiceEnvelope,
+			ctx, invoiceAmount, pathID[:], pathEnvelope,
 		)
 		switch {
 		case ctx.Err() != nil:
@@ -266,7 +367,7 @@ func GenerateInvoice(ctx context.Context, cfg *InvoiceConfig,
 	// offer_issuer_id.
 	if pathResult == nil {
 		path, pathErr := buildSingleHopBlindedPath(
-			cfg.Signer.NodePubKey(), pathID[:], invoiceEnvelope,
+			cfg.Signer.NodePubKey(), pathID[:], pathEnvelope,
 		)
 		if pathErr != nil {
 			return nil, fmt.Errorf("build single-hop path: %w",
@@ -297,7 +398,8 @@ func GenerateInvoice(ctx context.Context, cfg *InvoiceConfig,
 	}
 
 	inv := buildInvoiceFromRequest(
-		ir, invoiceNodeID, paymentHash, pathResult, invoiceAmount, now,
+		ir, invoiceNodeID, paymentHash, pathResult, invoiceAmount,
+		secrets.now,
 	)
 
 	signedInv, encoded, err := signAndEncode(inv, cfg.Signer, signingKey)
@@ -308,9 +410,10 @@ func GenerateInvoice(ctx context.Context, cfg *InvoiceConfig,
 	return &InvoiceResult{
 		Invoice:     signedInv,
 		Encoded:     encoded,
-		Preimage:    preimage,
+		Preimage:    secrets.preimage,
 		PaymentHash: paymentHash,
 		PathID:      pathID,
+		Envelope:    secrets.envelope,
 	}, nil
 }
 

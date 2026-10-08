@@ -2,7 +2,6 @@ package bolt12handler
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/lightningnetwork/lnd/bolt12"
 	"github.com/lightningnetwork/lnd/fn/v2"
@@ -59,30 +58,11 @@ func CheckArrivalPath(ir *bolt12.InvoiceRequest, signer Signer,
 	}
 	paths := ir.OfferPaths.ValOpt().UnwrapOr(lnwire.BlindedPaths{})
 
-	arrivalKeyRef, err := arrivalKey.UnwrapOrErr(ErrWrongArrivalPath)
+	ok, err := CheckArrivalOnPaths(paths.Paths, signer, arrivalKey)
 	if err != nil {
 		return err
 	}
-
-	arrivalID, err := signer.PubKey(arrivalKeyRef)
-	if err != nil {
-		return fmt.Errorf("derive arrival blinded node id: %w", err)
-	}
-
-	found := false
-	for _, path := range paths.Paths {
-		if len(path.Hops) == 0 {
-			continue
-		}
-
-		final := path.Hops[len(path.Hops)-1].BlindedNodeID
-		if final != nil && final.IsEqual(arrivalID) {
-			found = true
-
-			break
-		}
-	}
-	if !found {
+	if !ok {
 		return ErrWrongArrivalPath
 	}
 
