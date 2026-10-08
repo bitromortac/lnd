@@ -24,4 +24,9 @@ var migrationAdditions = []MigrationConfig{
 		Version:       22,
 		SchemaVersion: 19,
 	},
+	{
+		Name:          "000020_bolt12_invoice_requests",
+		Version:       23,
+		SchemaVersion: 20,
+	},
 }
