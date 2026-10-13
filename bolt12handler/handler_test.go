@@ -35,7 +35,7 @@ func TestHandleInvoiceRequest_FullFlow(t *testing.T) {
 	builder := &fakePathBuilder{err: errors.New("no paths")}
 
 	handler, err := NewHandler(
-		store, replier, newPrivKeySigner(nodeKey),
+		store, replier, NewPrivKeySigner(nodeKey),
 		testPathIDKey(nodeKey), builder, clock.NewDefaultClock(),
 		testChainHash(),
 		testFinalCLTVDelta,
@@ -302,7 +302,7 @@ func TestHandleInvoiceRequestErrors(t *testing.T) {
 			store := newMockOfferStore()
 			replier := &mockReplier{err: tc.replyErr}
 			handler, err := NewHandler(
-				store, replier, newPrivKeySigner(nodeKey),
+				store, replier, NewPrivKeySigner(nodeKey),
 				testPathIDKey(nodeKey), nil,
 				clock.NewTestClock(now), testChainHash(),
 				testFinalCLTVDelta,
@@ -375,7 +375,7 @@ func TestNewHandlerZeroPathIDKey(t *testing.T) {
 
 	_, err := NewHandler(
 		newMockOfferStore(), &mockReplier{},
-		newPrivKeySigner(testKey(t)), PathIDKey{}, nil,
+		NewPrivKeySigner(testKey(t)), PathIDKey{}, nil,
 		clock.NewDefaultClock(), testChainHash(), testFinalCLTVDelta,
 	)
 	require.ErrorContains(t, err, "no path id key")
@@ -384,7 +384,7 @@ func TestNewHandlerZeroPathIDKey(t *testing.T) {
 // ecdhCountingSigner counts the ECDH calls, which a remote signer serves with
 // one RPC each.
 type ecdhCountingSigner struct {
-	*privKeySigner
+	*PrivKeySigner
 
 	ecdhCalls int
 }
@@ -393,7 +393,7 @@ type ecdhCountingSigner struct {
 func (s *ecdhCountingSigner) ECDH(pub *btcec.PublicKey) ([32]byte, error) {
 	s.ecdhCalls++
 
-	return s.privKeySigner.ECDH(pub)
+	return s.PrivKeySigner.ECDH(pub)
 }
 
 // requestSetup is a handler with a stored offer and a request for it that
@@ -421,11 +421,11 @@ func newRequestSetup(t *testing.T, withPaths bool) *requestSetup {
 	t.Helper()
 
 	nodeKey := testKey(t)
-	signer := &ecdhCountingSigner{privKeySigner: newPrivKeySigner(nodeKey)}
+	signer := &ecdhCountingSigner{PrivKeySigner: NewPrivKeySigner(nodeKey)}
 	pathIDKey := testPathIDKey(nodeKey)
 
 	pathKey := newPathKey(t)
-	arrivalID, err := blindedNodeID(signer.privKeySigner, pathKey)
+	arrivalID, err := blindedNodeID(signer.PrivKeySigner, pathKey)
 	require.NoError(t, err)
 
 	offer := testOffer(t, nodeKey, 10000)

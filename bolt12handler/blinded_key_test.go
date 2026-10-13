@@ -30,7 +30,7 @@ func TestBlindedKeyMatchesPathBlindedNodeID(t *testing.T) {
 	// the ephemeral key this node sees on the incoming message.
 	published := path.Path.BlindedHops[0].BlindedNodePub
 	for _, signer := range []Signer{
-		newPrivKeySigner(nodeKey), testKeyRingSigner(nodeKey),
+		NewPrivKeySigner(nodeKey), testKeyRingSigner(nodeKey),
 	} {
 		derived, err := blindedNodeID(signer, sessionKey.PubKey())
 		require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestBlindedKeyMatchesPathBlindedNodeID(t *testing.T) {
 func TestBlindedKeyRejectsMissingPathKey(t *testing.T) {
 	t.Parallel()
 
-	_, err := blindedKeyRef(newPrivKeySigner(testKey(t)), nil)
+	_, err := blindedKeyRef(NewPrivKeySigner(testKey(t)), nil)
 	require.Error(t, err)
 }
 

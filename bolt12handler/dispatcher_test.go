@@ -215,7 +215,7 @@ func newDispatchTest(t *testing.T, maxInflight int,
 	replier := &chanReplier{replies: replies}
 	handler, err := NewHandler(
 		store, replier,
-		newPrivKeySigner(nodeKey), testPathIDKey(nodeKey), nil,
+		NewPrivKeySigner(nodeKey), testPathIDKey(nodeKey), nil,
 		clock.NewDefaultClock(), testChainHash(), testFinalCLTVDelta,
 	)
 	require.NoError(t, err)
@@ -503,7 +503,7 @@ func TestHandlerDispatch(t *testing.T) {
 
 		handler, err := NewHandler(
 			newMockOfferStore(), &mockReplier{},
-			newPrivKeySigner(testKey(t)),
+			NewPrivKeySigner(testKey(t)),
 			testPathIDKey(testKey(t)), nil,
 			clock.NewDefaultClock(), testChainHash(),
 			testFinalCLTVDelta,
@@ -524,7 +524,7 @@ func TestHandlerDispatch(t *testing.T) {
 
 		handler, err := NewHandler(
 			newMockOfferStore(), &mockReplier{},
-			newPrivKeySigner(testKey(t)),
+			NewPrivKeySigner(testKey(t)),
 			testPathIDKey(testKey(t)), nil,
 			clock.NewDefaultClock(), testChainHash(),
 			testFinalCLTVDelta,
@@ -549,7 +549,7 @@ func TestHandlerDispatch(t *testing.T) {
 
 		handler, err := NewHandler(
 			newMockOfferStore(), &mockReplier{},
-			newPrivKeySigner(testKey(t)),
+			NewPrivKeySigner(testKey(t)),
 			testPathIDKey(testKey(t)), nil,
 			clock.NewDefaultClock(), testChainHash(),
 			testFinalCLTVDelta,
@@ -584,7 +584,7 @@ func TestHandlerDispatch(t *testing.T) {
 		for range 50 {
 			handler, err := NewHandler(
 				newMockOfferStore(), &mockReplier{},
-				newPrivKeySigner(testKey(t)),
+				NewPrivKeySigner(testKey(t)),
 				testPathIDKey(testKey(t)), nil,
 				clock.NewDefaultClock(), testChainHash(),
 				testFinalCLTVDelta,

@@ -32,7 +32,7 @@ type Signer interface {
 }
 
 // tweakPubKey applies the tweaks of key to the node public key. It is the
-// public side of keychain.MulTweakPrivKey.
+// public side of tweakPrivKey.
 func tweakPubKey(nodePub *btcec.PublicKey,
 	key KeyRef) (*btcec.PublicKey, error) {
 
@@ -47,4 +47,22 @@ func tweakPubKey(nodePub *btcec.PublicKey,
 	}
 
 	return pub, nil
+}
+
+// tweakPrivKey applies the tweaks of key to the node private key, in the
+// same order as the key ring does.
+func tweakPrivKey(nodeKey *btcec.PrivateKey,
+	key KeyRef) (*btcec.PrivateKey, error) {
+
+	privKey := nodeKey
+
+	if len(key.MulTweak) > 0 {
+		var err error
+		privKey, err = keychain.MulTweakPrivKey(privKey, key.MulTweak)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return privKey, nil
 }

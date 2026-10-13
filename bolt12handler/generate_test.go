@@ -380,7 +380,7 @@ func TestGenerateInvoiceIssuerID(t *testing.T) {
 
 	nodeKey := testKey(t)
 	pathKey := testSeededKey(t, 200).PubKey()
-	blindedID, err := blindedNodeID(newPrivKeySigner(nodeKey), pathKey)
+	blindedID, err := blindedNodeID(NewPrivKeySigner(nodeKey), pathKey)
 	require.NoError(t, err)
 
 	tests := []struct {

@@ -49,7 +49,7 @@ func TestCheckArrivalPath(t *testing.T) {
 	t.Parallel()
 
 	nodeKey := testKey(t)
-	signer := newPrivKeySigner(nodeKey)
+	signer := NewPrivKeySigner(nodeKey)
 	offer := testOffer(t, nodeKey, 1000)
 
 	key, err := DerivePathIDKey(signer)
