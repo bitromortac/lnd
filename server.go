@@ -64,6 +64,7 @@ import (
 	"github.com/lightningnetwork/lnd/lnrpc"
 	"github.com/lightningnetwork/lnd/lnrpc/devrpc"
 	"github.com/lightningnetwork/lnd/lnrpc/routerrpc"
+	"github.com/lightningnetwork/lnd/lntypes"
 	"github.com/lightningnetwork/lnd/lnutils"
 	"github.com/lightningnetwork/lnd/lnwallet"
 	"github.com/lightningnetwork/lnd/lnwallet/chainfee"
@@ -491,6 +492,11 @@ type server struct {
 
 	// bolt12Replier sends invoice replies via onion messages.
 	bolt12Replier *bolt12handler.ServerOnionReplier
+
+	// offerlessPayer pays the invoices that answer the invoice requests
+	// without an offer that this node published. It is nil when the
+	// payments store cannot hold such requests.
+	offerlessPayer *offerlessPayer
 
 	// sciddirResolver translates BOLT 4 sciddir blinded-path
 	// introduction nodes into pubkeys via the channel graph.
@@ -1030,6 +1036,22 @@ func newServer(ctx context.Context, cfg *Config, listenAddrs []net.Addr,
 		)
 		if err != nil {
 			return nil, err
+		}
+
+		// The table for published invoice requests is a native SQL
+		// migration, so only the SQL payments store holds them.
+		requestStore, ok :=
+			dbs.PaymentsDB.(paymentsdb.Bolt12InvoiceRequestStore)
+		if ok {
+			pending := make(map[lntypes.Hash]*pendingInvoice)
+			s.offerlessPayer = &offerlessPayer{
+				store:    requestStore,
+				signer:   signer,
+				chain:    *s.cfg.ActiveNetParams.GenesisHash,
+				payments: dbs.PaymentsDB,
+				pay:      s.payOfferlessInvoice,
+				pending:  pending,
+			}
 		}
 
 		// The registry rebuilds a BOLT 12 invoice from the invoice
@@ -2621,6 +2643,10 @@ func (s *server) Start(ctx context.Context) error {
 				startErr = err
 				return
 			}
+		}
+		if s.offerlessPayer != nil {
+			s.wg.Add(1)
+			go s.bolt12OfferlessInvoiceLoop()
 		}
 
 		if s.hostAnn != nil {
@@ -4787,6 +4813,27 @@ func (s *server) SubscribeOnionMessages() (*subscribe.Client, error) {
 	return s.onionMessageServer.Subscribe()
 }
 
+// findMessagePaths finds the routes from this node to itself that blinded
+// onion message paths are built from.
+func (s *server) findMessagePaths(ctx context.Context,
+	restrictions *routing.BlindedMessagePathRestrictions) ([]*route.Route,
+	error) {
+
+	source, err := s.v1Graph.SourceNode(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get source node: %w", err)
+	}
+
+	routes, err := s.chanRouter.FindBlindedMessagePaths(
+		source.PubKeyBytes, restrictions,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("find message paths: %w", err)
+	}
+
+	return routes, nil
+}
+
 // offerChains returns the offer_chains of an offer for the chain with the
 // given genesis hash. BOLT 12 says to omit the field for Bitcoin mainnet,
 // which a reader assumes when the field is absent. Other chains need it, so
@@ -4823,21 +4870,7 @@ func (s *server) CreateOffer(ctx context.Context,
 		}
 
 		findRoutes := func() ([]*route.Route, error) {
-			source, err := s.v1Graph.SourceNode(ctx)
-			if err != nil {
-				return nil, fmt.Errorf("get source node: %w",
-					err)
-			}
-
-			routes, err := s.chanRouter.FindBlindedMessagePaths(
-				source.PubKeyBytes, restrictions,
-			)
-			if err != nil {
-				return nil, fmt.Errorf("find message paths: %w",
-					err)
-			}
-
-			return routes, nil
+			return s.findMessagePaths(ctx, restrictions)
 		}
 
 		// The path id of an offer path binds it to the offer, so the
