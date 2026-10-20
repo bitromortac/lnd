@@ -11,6 +11,11 @@ type Bolt12Backend interface {
 	DecodeOffer(ctx context.Context,
 		req *DecodeOfferRequest) (*DecodeOfferResponse, error)
 
+	// RequestInvoice negotiates an invoice for an offer with its issuer
+	// and returns the validated invoice.
+	RequestInvoice(ctx context.Context,
+		req *RequestInvoiceRequest) (*RequestInvoiceResponse, error)
+
 	// ListOffers returns at most limit offers of this node whose index is
 	// greater than afterIndex, in creation order.
 	ListOffers(ctx context.Context, afterIndex uint64,

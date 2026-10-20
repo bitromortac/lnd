@@ -793,6 +793,20 @@ func (h *HarnessRPC) DecodeOffer(
 	return resp
 }
 
+// RequestInvoice makes an RPC call to the node's dev RequestInvoice and
+// returns the response.
+func (h *HarnessRPC) RequestInvoice(
+	req *devrpc.RequestInvoiceRequest) *devrpc.RequestInvoiceResponse {
+
+	ctxt, cancel := context.WithTimeout(h.runCtx, DefaultTimeout)
+	defer cancel()
+
+	resp, err := h.Dev.RequestInvoice(ctxt, req)
+	h.NoError(err, "RequestInvoice")
+
+	return resp
+}
+
 // ListOffers makes an RPC call to the node's dev ListOffers and returns the
 // response.
 func (h *HarnessRPC) ListOffers(

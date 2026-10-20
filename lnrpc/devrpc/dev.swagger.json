@@ -221,6 +221,39 @@
           "Dev"
         ]
       }
+    },
+    "/v2/dev/requestinvoice": {
+      "post": {
+        "summary": "lncli: `requestinvoice`\nRequestInvoice takes a BOLT 12 offer string, constructs and signs an\ninvoice request, sends it to the offer's issuer via onion message,\nwaits for the invoice reply, validates it, and returns the decoded\nBOLT 12 invoice. No payment is dispatched. The node must run with\n--protocol.bolt12-offers.",
+        "operationId": "Dev_RequestInvoice",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/devrpcRequestInvoiceResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/devrpcRequestInvoiceRequest"
+            }
+          }
+        ],
+        "tags": [
+          "Dev"
+        ]
+      }
     }
   },
   "definitions": {
@@ -421,6 +454,67 @@
         "initiator": {
           "type": "boolean",
           "title": "Indicates whether or not we hold the initiator role or not once the\nnegotiation completes"
+        }
+      }
+    },
+    "devrpcRequestInvoiceRequest": {
+      "type": "object",
+      "properties": {
+        "offer": {
+          "type": "string",
+          "description": "The bech32-encoded offer string (lno1...)."
+        },
+        "amount_msat": {
+          "type": "string",
+          "format": "uint64",
+          "description": "The amount in millisatoshis. Required when the offer does not\nspecify a fixed amount."
+        },
+        "quantity": {
+          "type": "string",
+          "format": "uint64",
+          "description": "The number of items to request. Required when the offer\nsupports quantity selection."
+        },
+        "payer_note": {
+          "type": "string",
+          "description": "An optional payer note included in the invoice request."
+        },
+        "timeout_seconds": {
+          "type": "string",
+          "format": "uint64",
+          "description": "Timeout in seconds to wait for the invoice reply. Defaults to\n30 if unset or zero."
+        }
+      }
+    },
+    "devrpcRequestInvoiceResponse": {
+      "type": "object",
+      "properties": {
+        "invoice_string": {
+          "type": "string",
+          "description": "The bech32-encoded BOLT 12 invoice string (lni1...)."
+        },
+        "invoice_node_id": {
+          "type": "string",
+          "format": "byte",
+          "description": "The 33-byte compressed pubkey that signed the invoice."
+        },
+        "invoice_amount_msat": {
+          "type": "string",
+          "format": "uint64",
+          "description": "The invoice amount in millisatoshis."
+        },
+        "invoice_payment_hash": {
+          "type": "string",
+          "format": "byte",
+          "description": "The 32-byte payment hash for the invoice."
+        },
+        "invreq_payer_id": {
+          "type": "string",
+          "format": "byte",
+          "description": "The 33-byte compressed ephemeral payer pubkey from the\ninvoice request."
+        },
+        "offer": {
+          "$ref": "#/definitions/devrpcDecodeOfferResponse",
+          "description": "The decoded offer fields from the invoice for convenience."
         }
       }
     },

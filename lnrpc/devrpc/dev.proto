@@ -53,6 +53,15 @@ service Dev {
     */
     rpc DecodeOffer (DecodeOfferRequest) returns (DecodeOfferResponse);
 
+    /* lncli: `requestinvoice`
+    RequestInvoice takes a BOLT 12 offer string, constructs and signs an
+    invoice request, sends it to the offer's issuer via onion message,
+    waits for the invoice reply, validates it, and returns the decoded
+    BOLT 12 invoice. No payment is dispatched. The node must run with
+    --protocol.bolt12-offers.
+    */
+    rpc RequestInvoice (RequestInvoiceRequest) returns (RequestInvoiceResponse);
+
     /* lncli: `listoffers`
     ListOffers returns the offers of this node in creation order. The node
     must run with --protocol.bolt12-offers.
@@ -175,6 +184,47 @@ message DecodeOfferResponse {
     // amount is denominated in the chain's native unit (msat for
     // bitcoin).
     string currency = 14;
+}
+
+message RequestInvoiceRequest {
+    // The bech32-encoded offer string (lno1...).
+    string offer = 1;
+
+    // The amount in millisatoshis. Required when the offer does not
+    // specify a fixed amount.
+    uint64 amount_msat = 2;
+
+    // The number of items to request. Required when the offer
+    // supports quantity selection.
+    uint64 quantity = 3;
+
+    // An optional payer note included in the invoice request.
+    string payer_note = 4;
+
+    // Timeout in seconds to wait for the invoice reply. Defaults to
+    // 30 if unset or zero.
+    uint64 timeout_seconds = 5;
+}
+
+message RequestInvoiceResponse {
+    // The bech32-encoded BOLT 12 invoice string (lni1...).
+    string invoice_string = 1;
+
+    // The 33-byte compressed pubkey that signed the invoice.
+    bytes invoice_node_id = 2;
+
+    // The invoice amount in millisatoshis.
+    uint64 invoice_amount_msat = 3;
+
+    // The 32-byte payment hash for the invoice.
+    bytes invoice_payment_hash = 4;
+
+    // The 33-byte compressed ephemeral payer pubkey from the
+    // invoice request.
+    bytes invreq_payer_id = 5;
+
+    // The decoded offer fields from the invoice for convenience.
+    DecodeOfferResponse offer = 6;
 }
 
 message ListOffersRequest {

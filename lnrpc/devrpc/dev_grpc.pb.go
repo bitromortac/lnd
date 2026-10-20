@@ -39,6 +39,13 @@ type DevClient interface {
 	//DecodePayReq for BOLT 11. The node must run with
 	//--protocol.bolt12-offers.
 	DecodeOffer(ctx context.Context, in *DecodeOfferRequest, opts ...grpc.CallOption) (*DecodeOfferResponse, error)
+	// lncli: `requestinvoice`
+	//RequestInvoice takes a BOLT 12 offer string, constructs and signs an
+	//invoice request, sends it to the offer's issuer via onion message,
+	//waits for the invoice reply, validates it, and returns the decoded
+	//BOLT 12 invoice. No payment is dispatched. The node must run with
+	//--protocol.bolt12-offers.
+	RequestInvoice(ctx context.Context, in *RequestInvoiceRequest, opts ...grpc.CallOption) (*RequestInvoiceResponse, error)
 	// lncli: `listoffers`
 	//ListOffers returns the offers of this node in creation order. The node
 	//must run with --protocol.bolt12-offers.
@@ -95,6 +102,15 @@ func (c *devClient) DecodeOffer(ctx context.Context, in *DecodeOfferRequest, opt
 	return out, nil
 }
 
+func (c *devClient) RequestInvoice(ctx context.Context, in *RequestInvoiceRequest, opts ...grpc.CallOption) (*RequestInvoiceResponse, error) {
+	out := new(RequestInvoiceResponse)
+	err := c.cc.Invoke(ctx, "/devrpc.Dev/RequestInvoice", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *devClient) ListOffers(ctx context.Context, in *ListOffersRequest, opts ...grpc.CallOption) (*ListOffersResponse, error) {
 	out := new(ListOffersResponse)
 	err := c.cc.Invoke(ctx, "/devrpc.Dev/ListOffers", in, out, opts...)
@@ -137,6 +153,13 @@ type DevServer interface {
 	//DecodePayReq for BOLT 11. The node must run with
 	//--protocol.bolt12-offers.
 	DecodeOffer(context.Context, *DecodeOfferRequest) (*DecodeOfferResponse, error)
+	// lncli: `requestinvoice`
+	//RequestInvoice takes a BOLT 12 offer string, constructs and signs an
+	//invoice request, sends it to the offer's issuer via onion message,
+	//waits for the invoice reply, validates it, and returns the decoded
+	//BOLT 12 invoice. No payment is dispatched. The node must run with
+	//--protocol.bolt12-offers.
+	RequestInvoice(context.Context, *RequestInvoiceRequest) (*RequestInvoiceResponse, error)
 	// lncli: `listoffers`
 	//ListOffers returns the offers of this node in creation order. The node
 	//must run with --protocol.bolt12-offers.
@@ -165,6 +188,9 @@ func (UnimplementedDevServer) CreateOffer(context.Context, *CreateOfferRequest) 
 }
 func (UnimplementedDevServer) DecodeOffer(context.Context, *DecodeOfferRequest) (*DecodeOfferResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DecodeOffer not implemented")
+}
+func (UnimplementedDevServer) RequestInvoice(context.Context, *RequestInvoiceRequest) (*RequestInvoiceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RequestInvoice not implemented")
 }
 func (UnimplementedDevServer) ListOffers(context.Context, *ListOffersRequest) (*ListOffersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListOffers not implemented")
@@ -257,6 +283,24 @@ func _Dev_DecodeOffer_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Dev_RequestInvoice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RequestInvoiceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DevServer).RequestInvoice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/devrpc.Dev/RequestInvoice",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DevServer).RequestInvoice(ctx, req.(*RequestInvoiceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Dev_ListOffers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListOffersRequest)
 	if err := dec(in); err != nil {
@@ -315,6 +359,10 @@ var Dev_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DecodeOffer",
 			Handler:    _Dev_DecodeOffer_Handler,
+		},
+		{
+			MethodName: "RequestInvoice",
+			Handler:    _Dev_RequestInvoice_Handler,
 		},
 		{
 			MethodName: "ListOffers",

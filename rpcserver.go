@@ -37,6 +37,7 @@ import (
 	proxy "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/lightningnetwork/lnd/autopilot"
 	"github.com/lightningnetwork/lnd/bolt12"
+	"github.com/lightningnetwork/lnd/bolt12handler"
 	"github.com/lightningnetwork/lnd/build"
 	"github.com/lightningnetwork/lnd/chainreg"
 	"github.com/lightningnetwork/lnd/chanacceptor"
@@ -9174,6 +9175,173 @@ func marshalDecodeOfferResponse(offer *bolt12.Offer,
 			resp.Currency = string(r.Val)
 		},
 	)
+
+	return resp, nil
+}
+
+// RequestInvoice negotiates a BOLT 12 invoice for the given offer with its
+// issuer and returns the decoded invoice.
+//
+// NOTE: This is part of the devrpc.Bolt12Backend interface.
+func (r *rpcServer) RequestInvoice(ctx context.Context,
+	req *devrpc.RequestInvoiceRequest) (*devrpc.RequestInvoiceResponse,
+	error) {
+
+	offer, err := bolt12.DecodeOfferString(
+		req.Offer, time.Now(),
+		*r.server.cfg.ActiveNetParams.GenesisHash,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("decode offer: %w", err)
+	}
+
+	recipientPubKey, err := offer.OfferIssuerPubKey()
+	if err != nil {
+		return nil, fmt.Errorf("parse offer_issuer_id: %w", err)
+	}
+	if recipientPubKey == nil {
+		// TODO(bolt12): Support offer_paths in Layer 5.
+		return nil, fmt.Errorf("offer_issuer_id is required " +
+			"for direct-peer invoice requests")
+	}
+
+	var opts []bolt12handler.RequestOption
+	if req.AmountMsat > 0 {
+		opts = append(
+			opts, bolt12handler.WithAmount(req.AmountMsat),
+		)
+	}
+	if req.Quantity > 0 {
+		opts = append(
+			opts, bolt12handler.WithQuantity(req.Quantity),
+		)
+	}
+	if req.PayerNote != "" {
+		opts = append(
+			opts,
+			bolt12handler.WithPayerNote(req.PayerNote),
+		)
+	}
+
+	ir, _, err := bolt12handler.BuildInvoiceRequest(offer, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("build invoice request: %w", err)
+	}
+
+	irBytes, err := ir.EncodeSigned()
+	if err != nil {
+		return nil, fmt.Errorf("encode invoice request: %w", err)
+	}
+
+	nodePubKey := r.server.identityECDH.PubKey()
+	replyPath, err := bolt12handler.BuildSingleHopReplyPath(
+		nodePubKey,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("build reply path: %w", err)
+	}
+
+	timeout := 30 * time.Second
+	if req.TimeoutSeconds > 0 {
+		timeout = time.Duration(req.TimeoutSeconds) * time.Second
+	}
+
+	// Subscribe to onion messages before sending to avoid a race.
+	replyCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	replyCh := make(chan []byte, 1)
+	errCh := make(chan error, 1)
+
+	go func() {
+		invoiceBytes, waitErr := bolt12handler.WaitForInvoiceReply(
+			replyCtx, r.server.onionMessageServer,
+			timeout,
+		)
+		if waitErr != nil {
+			errCh <- waitErr
+			return
+		}
+		replyCh <- invoiceBytes
+	}()
+
+	if err := bolt12handler.SendInvoiceRequest(
+		ctx, irBytes, recipientPubKey, replyPath, r.server,
+	); err != nil {
+		cancel()
+
+		return nil, fmt.Errorf("send invoice request: %w", err)
+	}
+
+	var invoiceBytes []byte
+	select {
+	case invoiceBytes = <-replyCh:
+	case err := <-errCh:
+		return nil, err
+	}
+
+	inv, err := bolt12.DecodeInvoice(invoiceBytes)
+	if err != nil {
+		return nil, fmt.Errorf("decode invoice reply: %w", err)
+	}
+
+	// Re-decode to populate decodedTLVs, needed for field comparison.
+	ir, err = bolt12.DecodeInvoiceRequest(irBytes)
+	if err != nil {
+		return nil, fmt.Errorf("re-decode request: %w", err)
+	}
+
+	if err := bolt12handler.ValidateInvoiceReply(
+		inv, ir, recipientPubKey, *r.cfg.ActiveNetParams.GenesisHash,
+		time.Now(),
+	); err != nil {
+		return nil, fmt.Errorf("validate invoice: %w", err)
+	}
+
+	invoiceStr, err := bolt12.EncodeInvoiceString(inv)
+	if err != nil {
+		return nil, fmt.Errorf("encode invoice string: %w", err)
+	}
+
+	resp := &devrpc.RequestInvoiceResponse{
+		InvoiceString: invoiceStr,
+	}
+
+	inv.InvoiceNodeID.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType176, *btcec.PublicKey]) {
+			if r.Val != nil {
+				resp.InvoiceNodeId = r.Val.SerializeCompressed()
+			}
+		},
+	)
+
+	inv.InvoiceAmount.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType170, bolt12.TUint64]) {
+			resp.InvoiceAmountMsat = uint64(r.Val)
+		},
+	)
+
+	inv.InvoicePaymentHash.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType168, [32]byte]) {
+			resp.InvoicePaymentHash = append(
+				[]byte(nil), r.Val[:]...,
+			)
+		},
+	)
+
+	ir.InvreqPayerID.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType88, *btcec.PublicKey]) {
+			resp.InvreqPayerId = r.Val.SerializeCompressed()
+		},
+	)
+
+	offerResp, err := marshalDecodeOfferResponse(
+		offer, r.server.sciddirResolver,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("marshal offer: %w", err)
+	}
+	resp.Offer = offerResp
 
 	return resp, nil
 }

@@ -14,6 +14,9 @@ http:
       body: "*"
     - selector: devrpc.Dev.DecodeOffer
       get: "/v2/dev/decodeoffer/{offer}"
+    - selector: devrpc.Dev.RequestInvoice
+      post: "/v2/dev/requestinvoice"
+      body: "*"
     - selector: devrpc.Dev.ListOffers
       get: "/v2/dev/offers"
     - selector: devrpc.Dev.DisableOffer
