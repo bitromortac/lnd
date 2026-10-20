@@ -460,6 +460,10 @@ type server struct {
 	// each peer connection.
 	onionActorFactory onionmessage.OnionActorFactory
 
+	// hopPeeler removes the hops of this node from the start of a blinded
+	// path. It is nil when BOLT 12 is off.
+	hopPeeler *onionmessage.HopPeeler
+
 	// defaultOnionActorOpts holds the default ActorOptions (backpressure
 	// mailbox with RED) applied to every onion peer actor. These are
 	// computed once during server start and returned by the per-peer
@@ -2598,7 +2602,7 @@ func (s *server) Start(ctx context.Context) error {
 				s.graphDB,
 			)
 			ourPub := s.identityECDH.PubKey()
-			peeler := onionmessage.NewHopPeeler(
+			s.hopPeeler = onionmessage.NewHopPeeler(
 				s.sphinxOnionMsg,
 				onionmessage.NewGraphNodeResolver(
 					s.graphDB, ourPub,
@@ -2606,7 +2610,7 @@ func (s *server) Start(ctx context.Context) error {
 				ourPub,
 			)
 			err := s.bolt12Handler.Start(
-				ctx, s, resolver, peeler,
+				ctx, s, resolver, s.hopPeeler,
 			)
 			if err != nil {
 				startErr = err
@@ -6117,23 +6121,30 @@ func (s *server) findReplyRoute(ctx context.Context,
 	ctx, cancel := context.WithTimeout(ctx, replyRouteTimeout)
 	defer cancel()
 
-	// A first hop that is not connected cannot take the message, so the
-	// search must not use it when another route exists.
 	selfNode := route.NewVertex(s.identityECDH.PubKey())
-	graph := onionmessage.NewConnectedFirstHopGraph(
-		s.v1Graph, selfNode, func(peerKey route.Vertex) bool {
-			_, err := s.FindPeerByPubStr(string(peerKey[:]))
-
-			return err == nil
-		},
-	)
 
 	// TODO: Refine the search with the disabled flag. The node X of a hop
 	// X -> Y sets the flag in its policy when Y is not connected, so X
 	// judges Y. Skipping disabled hops would avoid some offline relays
 	// beyond our first hop.
 	return onionmessage.FindPath(
-		ctx, graph, selfNode, introNode, sphinx.NumMaxHops,
+		ctx, s.onionMessageGraph(), selfNode, introNode,
+		sphinx.NumMaxHops,
+	)
+}
+
+// onionMessageGraph returns the graph for the search of an onion message
+// route. A first hop that is not connected cannot take the message, so the
+// search must not use it when another route exists.
+func (s *server) onionMessageGraph() graphdb.NodeTraverser {
+	selfNode := route.NewVertex(s.identityECDH.PubKey())
+
+	return onionmessage.NewConnectedFirstHopGraph(
+		s.v1Graph, selfNode, func(peerKey route.Vertex) bool {
+			_, err := s.FindPeerByPubStr(string(peerKey[:]))
+
+			return err == nil
+		},
 	)
 }
 

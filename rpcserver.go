@@ -35,6 +35,7 @@ import (
 	"github.com/btcsuite/btcwallet/wallet"
 	"github.com/btcsuite/btcwallet/wallet/txauthor"
 	proxy "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
+	sphinx "github.com/lightningnetwork/lightning-onion"
 	"github.com/lightningnetwork/lnd/autopilot"
 	"github.com/lightningnetwork/lnd/bolt12"
 	"github.com/lightningnetwork/lnd/bolt12handler"
@@ -630,6 +631,11 @@ type rpcServer struct {
 
 	quit chan struct{}
 
+	// replyPathBuilder constructs blinded reply paths for BOLT 12 invoice
+	// requests. When nil, a single-hop reply path is used (direct-peer
+	// fallback).
+	replyPathBuilder bolt12handler.ReplyPathBuilder
+
 	// macService is the macaroon service that we need to mint new
 	// macaroons.
 	macService *macaroons.Service
@@ -907,6 +913,35 @@ func (r *rpcServer) addDeps(ctx context.Context, s *server,
 	r.chanPredicate = chanPredicate
 	r.macService = macService
 	r.selfNode = selfNode.PubKeyBytes
+
+	r.replyPathBuilder = &bolt12handler.MultiHopReplyPathBuilder{
+		NodePubKey: s.identityECDH.PubKey(),
+		BuildPaths: func(pathID []byte) ([]*sphinx.BlindedPathInfo,
+			error) {
+
+			routes, err := s.chanRouter.FindBlindedMessagePaths(
+				selfNode.PubKeyBytes,
+				&routing.BlindedMessagePathRestrictions{
+					NumHops:     1,
+					MaxNumPaths: 3,
+				},
+			)
+			if err != nil {
+				return nil, err
+			}
+
+			return blindedpath.BuildBlindedMessagePaths(
+				&blindedpath.BuildBlindedMessagePathCfg{
+					FindRoutes: func() (
+						[]*route.Route, error) {
+
+						return routes, nil
+					},
+					PathID: pathID,
+				},
+			)
+		},
+	}
 
 	graphCacheDuration := r.cfg.Caches.RPCGraphCacheDuration
 	if graphCacheDuration != 0 {
@@ -9179,6 +9214,187 @@ func marshalDecodeOfferResponse(offer *bolt12.Offer,
 	return resp, nil
 }
 
+// buildForwardPath constructs a blinded forward path to the recipient for
+// sending an onion message. It uses BFS pathfinding to find a route through
+// the graph, falling back to a single-hop direct path if no graph route is
+// found (direct peer case).
+func (r *rpcServer) buildForwardPath(
+	recipientPubKey *btcec.PublicKey) (*sphinx.BlindedPathInfo, error) {
+
+	var recipientVertex route.Vertex
+	copy(recipientVertex[:], recipientPubKey.SerializeCompressed())
+
+	// Try BFS pathfinding through the graph.
+	omPath, err := onionmessage.FindPath(
+		context.Background(), r.server.onionMessageGraph(),
+		r.selfNode, recipientVertex, sphinx.NumMaxHops,
+	)
+	if err != nil {
+		rpcsLog.Debugf("Graph pathfinding to %x failed (%v), "+
+			"using direct path", recipientVertex[:6], err)
+
+		// Fall back to direct single-hop path.
+		hops := []route.Vertex{recipientVertex}
+
+		return bolt12handler.BuildForwardPath(
+			recipientPubKey, hops,
+		)
+	}
+
+	rpcsLog.Infof("Found %d-hop onion message route to %x",
+		len(omPath), recipientVertex[:6])
+
+	return bolt12handler.BuildForwardPath(
+		recipientPubKey, omPath,
+	)
+}
+
+// buildOfferForwardPath builds the onion-message forward path to the offer's
+// issuer and returns the node the received invoice must be signed by: the
+// final blinded_node_id of the first offer_path when offer_issuer_id is
+// absent, otherwise nil. Deriving that node here, alongside the path it was
+// selected from, keeps the validation binding a single source of truth.
+func (r *rpcServer) buildOfferForwardPath(
+	offer *bolt12.Offer) (*sphinx.BlindedPathInfo, *btcec.PublicKey,
+	error) {
+
+	// Check for offer_paths first. These provide blinded message paths
+	// to the receiver.
+	var offerPaths *lnwire.BlindedPaths
+	offer.OfferPaths.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType16, lnwire.BlindedPaths]) {
+			offerPaths = &r.Val
+		},
+	)
+
+	// The expected invoice signer follows the spec's offer_issuer_id
+	// precedence: when offer_issuer_id is present the invoice must be
+	// signed by it, regardless of offer_paths. Only when it is absent does
+	// the binding fall to the final blinded_node_id of the path used.
+	expectedSigner := offer.OfferIssuerID.ValOpt().UnwrapOr(nil)
+
+	if offerPaths != nil && len(offerPaths.Paths) > 0 {
+		// Use the first offer path. Build a forward path to the
+		// introduction node, then stitch with the blinded segment.
+		offerPath := offerPaths.Paths[0]
+
+		// If offer_issuer_id is absent, the final blinded_node_id of
+		// the selected path is the node the invoice must be signed by.
+		if expectedSigner == nil && len(offerPath.Hops) > 0 {
+			expectedSigner = offerPath.Hops[len(offerPath.Hops)-1].
+				BlindedNodeID
+		}
+
+		blindedPath, err := offerPath.ToSphinx(
+			r.server.sciddirResolver,
+		)
+		if err != nil {
+			return nil, nil, fmt.Errorf("resolve offer path "+
+				"intro node: %w", err)
+		}
+
+		// A path that starts at this node names us as its introduction
+		// node, and no peer connection can take that hop. Peel our own
+		// hops, so that the path starts at the next node.
+		if r.server.hopPeeler != nil {
+			blindedPath, err = r.server.hopPeeler.PeelOwnHops(
+				context.Background(), blindedPath,
+			)
+			if err != nil {
+				return nil, nil, fmt.Errorf("peel own hops of "+
+					"offer path: %w", err)
+			}
+		}
+
+		var introVertex route.Vertex
+		copy(
+			introVertex[:],
+			blindedPath.IntroductionPoint.SerializeCompressed(),
+		)
+
+		// BFS to find a route to the introduction node.
+		omPath, bfsErr := onionmessage.FindPath(
+			context.Background(), r.server.onionMessageGraph(),
+			r.selfNode, introVertex, sphinx.NumMaxHops,
+		)
+
+		if bfsErr != nil || len(omPath) == 0 {
+			// Intro node is a direct peer. Use the offer
+			// path directly.
+			rpcsLog.Infof("Using offer_path directly to "+
+				"intro node %x", introVertex[:6])
+
+			return &sphinx.BlindedPathInfo{
+				Path: blindedPath,
+			}, expectedSigner, nil
+		}
+
+		rpcsLog.Infof("Found %d-hop route to offer_path "+
+			"intro node %x", len(omPath),
+			introVertex[:6])
+
+		// Build cleartext hops to the intro node with
+		// NextBlindingOverride on the last hop.
+		path, err := bolt12handler.BuildForwardPathToBlinded(
+			omPath, blindedPath,
+		)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		return path, expectedSigner, nil
+	}
+
+	// Fall back to offer_issuer_id with BFS pathfinding.
+	recipientPubKey, err := offer.OfferIssuerID.UnwrapOrErrV(
+		fmt.Errorf("offer has neither offer_issuer_id nor " +
+			"offer_paths"),
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	path, err := r.buildForwardPath(recipientPubKey)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return path, recipientPubKey, nil
+}
+
+// buildReplyPath constructs a blinded reply path for BOLT 12 invoice requests.
+// If a multi-hop reply path builder is configured, it is used. Otherwise a
+// single-hop path is built as a direct-peer fallback. It returns the path id
+// of the path too, which binds the path to the request, so the caller accepts
+// only the invoice that arrives on it.
+func (r *rpcServer) buildReplyPath(ir *bolt12.InvoiceRequest) (
+	*sphinx.BlindedPathInfo, []byte, error) {
+
+	requestHash, err := bolt12.InvoiceRequestHash(ir)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	id := r.server.bolt12PathIDKey.New(
+		bolt12handler.PathIDReply, requestHash,
+	)
+	pathID := id[:]
+
+	var path *sphinx.BlindedPathInfo
+	if r.replyPathBuilder != nil {
+		path, err = r.replyPathBuilder.BuildReplyPath(pathID)
+	} else {
+		path, err = bolt12handler.BuildSingleHopReplyPath(
+			r.server.identityECDH.PubKey(), pathID,
+		)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return path, pathID, nil
+}
+
 // RequestInvoice negotiates a BOLT 12 invoice for the given offer with its
 // issuer and returns the decoded invoice.
 //
@@ -9193,16 +9409,6 @@ func (r *rpcServer) RequestInvoice(ctx context.Context,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("decode offer: %w", err)
-	}
-
-	recipientPubKey, err := offer.OfferIssuerPubKey()
-	if err != nil {
-		return nil, fmt.Errorf("parse offer_issuer_id: %w", err)
-	}
-	if recipientPubKey == nil {
-		// TODO(bolt12): Support offer_paths in Layer 5.
-		return nil, fmt.Errorf("offer_issuer_id is required " +
-			"for direct-peer invoice requests")
 	}
 
 	var opts []bolt12handler.RequestOption
@@ -9238,27 +9444,12 @@ func (r *rpcServer) RequestInvoice(ctx context.Context,
 		return nil, fmt.Errorf("encode invoice request: %w", err)
 	}
 
-	// The path id binds the reply path to this request, so only the
-	// invoice that answers it is accepted.
-	requestHash, err := bolt12.InvoiceRequestHash(ir)
-	if err != nil {
-		return nil, fmt.Errorf("invoice request hash: %w", err)
-	}
-	replyPathID := r.server.bolt12PathIDKey.New(
-		bolt12handler.PathIDReply, requestHash,
-	)
-
-	nodePubKey := r.server.identityECDH.PubKey()
-	replyPath, err := bolt12handler.BuildSingleHopReplyPath(
-		nodePubKey, replyPathID[:],
-	)
+	replyPath, replyPathID, err := r.buildReplyPath(ir)
 	if err != nil {
 		return nil, fmt.Errorf("build reply path: %w", err)
 	}
 
-	forwardPath, err := bolt12handler.BuildForwardPath(
-		recipientPubKey, nil,
-	)
+	forwardPath, finalNode, err := r.buildOfferForwardPath(offer)
 	if err != nil {
 		return nil, fmt.Errorf("build forward path: %w", err)
 	}
@@ -9278,7 +9469,7 @@ func (r *rpcServer) RequestInvoice(ctx context.Context,
 	go func() {
 		invoiceBytes, waitErr := bolt12handler.WaitForInvoiceReply(
 			replyCtx, r.server.onionMessageServer,
-			timeout, replyPathID[:],
+			timeout, replyPathID,
 		)
 		if waitErr != nil {
 			errCh <- waitErr
@@ -9314,7 +9505,7 @@ func (r *rpcServer) RequestInvoice(ctx context.Context,
 	}
 
 	if err := bolt12handler.ValidateInvoiceReply(
-		inv, ir, recipientPubKey, *r.cfg.ActiveNetParams.GenesisHash,
+		inv, ir, finalNode, *r.cfg.ActiveNetParams.GenesisHash,
 		time.Now(),
 	); err != nil {
 		return nil, fmt.Errorf("validate invoice: %w", err)
