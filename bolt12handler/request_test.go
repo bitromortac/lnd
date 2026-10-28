@@ -1,6 +1,8 @@
 package bolt12handler
 
 import (
+	"bytes"
+	"context"
 	"testing"
 	"time"
 
@@ -8,6 +10,9 @@ import (
 	sphinx "github.com/lightningnetwork/lightning-onion"
 	"github.com/lightningnetwork/lnd/bolt12"
 	"github.com/lightningnetwork/lnd/lnwire"
+	"github.com/lightningnetwork/lnd/onionmessage"
+	"github.com/lightningnetwork/lnd/record"
+	"github.com/lightningnetwork/lnd/subscribe"
 	"github.com/lightningnetwork/lnd/tlv"
 	"github.com/stretchr/testify/require"
 )
@@ -137,14 +142,16 @@ func TestBuildInvoiceRequest_WithPayerNote(t *testing.T) {
 	require.Equal(t, "for coffee", string(note))
 }
 
-// TestBuildSingleHopReplyPath verifies the reply path has one hop and the
-// introduction node matches the given pubkey.
+// TestBuildSingleHopReplyPath verifies the reply path has one hop, the
+// introduction node matches the given pubkey, and the hop carries the path id
+// that only the node can read.
 func TestBuildSingleHopReplyPath(t *testing.T) {
 	t.Parallel()
 
 	nodeKey := testKey(t)
+	pathID := []byte{1, 2, 3, 4}
 
-	pathInfo, err := BuildSingleHopReplyPath(nodeKey.PubKey())
+	pathInfo, err := BuildSingleHopReplyPath(nodeKey.PubKey(), pathID)
 	require.NoError(t, err)
 	require.NotNil(t, pathInfo)
 	require.NotNil(t, pathInfo.Path)
@@ -153,6 +160,20 @@ func TestBuildSingleHopReplyPath(t *testing.T) {
 		t, nodeKey.PubKey(),
 		pathInfo.Path.IntroductionPoint,
 	)
+
+	router := sphinx.NewRouter(
+		&sphinx.PrivKeyECDH{PrivKey: nodeKey},
+		sphinx.NewNoOpReplayLog(),
+	)
+	plain, err := router.DecryptBlindedHopData(
+		pathInfo.Path.BlindingPoint,
+		pathInfo.Path.BlindedHops[0].CipherText,
+	)
+	require.NoError(t, err)
+
+	data, err := record.DecodeBlindedRouteData(bytes.NewReader(plain))
+	require.NoError(t, err)
+	require.Equal(t, pathID, data.PathID.UnwrapOrFailV(t))
 }
 
 // TestValidateInvoiceReply pins the combined payer-side invoice validation:
@@ -354,4 +375,57 @@ func buildBolt12Offer(t *testing.T, key *btcec.PrivateKey,
 	}
 
 	return offer
+}
+
+// TestWaitForInvoiceReplyPathID verifies that the payer takes only the invoice
+// that arrived on the reply path of its request, and ignores an invoice on any
+// other path and a message that this node only forwarded.
+func TestWaitForInvoiceReplyPathID(t *testing.T) {
+	t.Parallel()
+
+	server := subscribe.NewServer()
+	require.NoError(t, server.Start())
+	t.Cleanup(func() { require.NoError(t, server.Stop()) })
+
+	pathID := []byte{1, 2, 3}
+	invType := uint64(lnwire.InvoiceNamespaceType)
+	update := func(id []byte, delivered bool,
+		inv string) *onionmessage.OnionMessageUpdate {
+
+		return &onionmessage.OnionMessageUpdate{
+			CustomRecords: record.CustomSet{
+				invType: []byte(inv),
+			},
+			PathID:    id,
+			Delivered: delivered,
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	// The waiter subscribes in the background, so keep sending until it
+	// returns. Only the matching invoice may come back.
+	go func() {
+		for ctx.Err() == nil {
+			for _, u := range []*onionmessage.OnionMessageUpdate{
+				update([]byte{9}, true, "other"),
+				update(nil, true, "none"),
+				update(pathID, false, "forwarded"),
+				update(pathID, true, "ours"),
+			} {
+				_ = server.SendUpdate(u)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+
+	got, err := WaitForInvoiceReply(ctx, server, 5*time.Second, pathID)
+	require.NoError(t, err)
+	require.Equal(t, "ours", string(got))
+
+	// Without a path id, any invoice would match, so the payer refuses to
+	// wait.
+	_, err = WaitForInvoiceReply(ctx, server, time.Second, nil)
+	require.Error(t, err)
 }

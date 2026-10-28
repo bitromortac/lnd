@@ -9233,9 +9233,19 @@ func (r *rpcServer) RequestInvoice(ctx context.Context,
 		return nil, fmt.Errorf("encode invoice request: %w", err)
 	}
 
+	// The path id binds the reply path to this request, so only the
+	// invoice that answers it is accepted.
+	requestHash, err := bolt12.InvoiceRequestHash(ir)
+	if err != nil {
+		return nil, fmt.Errorf("invoice request hash: %w", err)
+	}
+	replyPathID := r.server.bolt12PathIDKey.New(
+		bolt12handler.PathIDReply, requestHash,
+	)
+
 	nodePubKey := r.server.identityECDH.PubKey()
 	replyPath, err := bolt12handler.BuildSingleHopReplyPath(
-		nodePubKey,
+		nodePubKey, replyPathID[:],
 	)
 	if err != nil {
 		return nil, fmt.Errorf("build reply path: %w", err)
@@ -9256,7 +9266,7 @@ func (r *rpcServer) RequestInvoice(ctx context.Context,
 	go func() {
 		invoiceBytes, waitErr := bolt12handler.WaitForInvoiceReply(
 			replyCtx, r.server.onionMessageServer,
-			timeout,
+			timeout, replyPathID[:],
 		)
 		if waitErr != nil {
 			errCh <- waitErr

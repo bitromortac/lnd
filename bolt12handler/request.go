@@ -3,7 +3,9 @@ package bolt12handler
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"time"
 
@@ -154,8 +156,8 @@ func BuildInvoiceRequest(offer *bolt12.Offer, opts ...RequestOption) (
 
 // BuildSingleHopReplyPath creates a single-hop blinded path back to the sender
 // for the direct-peer case. The sender is both introduction node and
-// destination.
-func BuildSingleHopReplyPath(nodePubKey *btcec.PublicKey) (
+// destination. The hop carries pathID, if it is set.
+func BuildSingleHopReplyPath(nodePubKey *btcec.PublicKey, pathID []byte) (
 	*sphinx.BlindedPathInfo, error) {
 
 	sessionKey, err := btcec.NewPrivateKey()
@@ -166,7 +168,7 @@ func BuildSingleHopReplyPath(nodePubKey *btcec.PublicKey) (
 	hops := []*sphinx.HopInfo{
 		{
 			NodePub:   nodePubKey,
-			PlainText: encodeEmptyRouteData(),
+			PlainText: encodeFinalRouteData(pathID),
 		},
 	}
 
@@ -288,9 +290,16 @@ func ValidateInvoiceReply(inv *bolt12.Invoice, req *bolt12.InvoiceRequest,
 }
 
 // WaitForInvoiceReply subscribes to onion message updates and waits for an
-// invoice reply (TLV type 66). Returns the raw invoice bytes.
+// invoice reply (TLV type 66) that arrived on the reply path with pathID.
+// Returns the raw invoice bytes. An invoice on any other path is not the
+// reply to this request, so the payer ignores it.
 func WaitForInvoiceReply(ctx context.Context, msgServer *subscribe.Server,
-	timeout time.Duration) ([]byte, error) {
+	timeout time.Duration, pathID []byte) ([]byte, error) {
+
+	// Without a path id, any invoice would match.
+	if len(pathID) == 0 {
+		return nil, errors.New("no reply path id to match")
+	}
 
 	client, err := msgServer.Subscribe()
 	if err != nil {
@@ -311,7 +320,13 @@ func WaitForInvoiceReply(ctx context.Context, msgServer *subscribe.Server,
 
 			msg, isOnion :=
 				update.(*onionmessage.OnionMessageUpdate)
-			if !isOnion {
+			if !isOnion || !msg.Delivered {
+				continue
+			}
+
+			// BOLT 12 asks the payer to reject an invoice that did
+			// not arrive on the reply path of its request.
+			if !hmac.Equal(msg.PathID, pathID) {
 				continue
 			}
 
@@ -333,6 +348,26 @@ func WaitForInvoiceReply(ctx context.Context, msgServer *subscribe.Server,
 			return nil, ctx.Err()
 		}
 	}
+}
+
+// encodeFinalRouteData encodes the route data of the final hop of a path to
+// this node, with pathID when it is set.
+func encodeFinalRouteData(pathID []byte) []byte {
+	if len(pathID) == 0 {
+		return encodeEmptyRouteData()
+	}
+
+	buf, err := record.EncodeBlindedRouteData(&record.BlindedRouteData{
+		PathID: tlv.SomeRecordT(
+			tlv.NewPrimitiveRecord[tlv.TlvType6](pathID),
+		),
+	})
+	if err != nil {
+		// A path id is a plain byte slice, so it always encodes.
+		panic("encode final route data: " + err.Error())
+	}
+
+	return buf
 }
 
 // encodeEmptyRouteData encodes an empty BlindedRouteData for use in single-hop
