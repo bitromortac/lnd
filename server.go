@@ -484,6 +484,10 @@ type server struct {
 	// bolt12Replier sends invoice replies via onion messages.
 	bolt12Replier *bolt12handler.ServerOnionReplier
 
+	// sciddirResolver translates BOLT 4 sciddir blinded-path
+	// introduction nodes into pubkeys via the channel graph.
+	sciddirResolver *blindedpath.SciddirResolver
+
 	// offerStore persists and queries BOLT 12 offers.
 	offerStore offers.Store
 
@@ -972,6 +976,21 @@ func newServer(ctx context.Context, cfg *Config, listenAddrs []net.Addr,
 
 	s.invoices = invoices.NewRegistry(
 		dbs.InvoiceDB, expiryWatcher, &registryConfig,
+	)
+
+	// The BOLT 12 payer converts offer paths with this resolver. Callers
+	// of the lnwire.IntroNodeResolver interface have no context to
+	// thread, so the resolver runs the graph lookup with a background
+	// context. Graph reads are local and bounded.
+	s.sciddirResolver = blindedpath.NewSciddirResolver(
+		func(chanID uint64) (
+			*models.ChannelEdgeInfo, *models.ChannelEdgePolicy,
+			*models.ChannelEdgePolicy, error) {
+
+			return s.graphDB.FetchChannelEdgesByID(
+				context.Background(), chanID,
+			)
+		},
 	)
 
 	// BOLT 12 needs native SQL, so set it up only with the offer store.

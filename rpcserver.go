@@ -9003,14 +9003,14 @@ func (r *rpcServer) DecodeOffer(_ context.Context,
 		return nil, fmt.Errorf("decode offer: %w", err)
 	}
 
-	return marshalDecodeOfferResponse(offer)
+	return marshalDecodeOfferResponse(offer, r.server.sciddirResolver)
 }
 
 // marshalDecodeOfferResponse extracts a decoded bolt12.Offer into a
-// DecodeOfferResponse. Offer paths whose introduction node is not a public key
-// are dropped with a warn-log so the rest of the offer still ships.
-func marshalDecodeOfferResponse(offer *bolt12.Offer) (
-	*devrpc.DecodeOfferResponse, error) {
+// DecodeOfferResponse. Offer paths whose introduction node fails sciddir
+// resolution are dropped with a warn-log so the rest of the offer still ships.
+func marshalDecodeOfferResponse(offer *bolt12.Offer,
+	resolver lnwire.IntroNodeResolver) (*devrpc.DecodeOfferResponse, error) {
 
 	resp := &devrpc.DecodeOfferResponse{}
 
@@ -9062,16 +9062,15 @@ func marshalDecodeOfferResponse(offer *bolt12.Offer) (
 	offer.OfferPaths.WhenSome(
 		func(r tlv.RecordT[tlv.TlvType16, lnwire.BlindedPaths]) {
 			for _, p := range r.Val.Paths {
-				introNode := p.IntroductionNode
-				intro, ok := introNode.(lnwire.PubkeyIntro)
-				if !ok || intro.Pubkey == nil {
+				introPub, err := lnwire.ResolveIntroductionNode(
+					p.IntroductionNode, resolver,
+				)
+				if err != nil {
 					rpcsLog.Warnf("Dropping offer path: "+
-						"intro node is not a public "+
-						"key: %T", introNode)
+						"resolve intro node: %v", err)
 
 					continue
 				}
-				introPub := intro.Pubkey
 
 				bp := p.BlindingPoint.SerializeCompressed()
 				rpcPath := &lnrpc.BlindedPath{

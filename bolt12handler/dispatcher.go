@@ -240,7 +240,7 @@ func (h *Handler) answerInvoiceRequest(ctx context.Context,
 		return
 	}
 
-	sphinxReplyPath, err := replyPath.ToSphinx()
+	sphinxReplyPath, err := replyPath.ToSphinx(nil)
 	if err != nil {
 		log.Debugf("Failed to convert reply path: %v", err)
 
