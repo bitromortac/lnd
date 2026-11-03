@@ -2633,6 +2633,7 @@ func logWarningsForDeprecation(cfg Config) {
 var bolt12Migrations = []string{
 	"000017_offers",
 	"000018_bolt12_invoices",
+	"000019_bolt12_payments",
 }
 
 // validateBolt12Offers makes sure that the node can run BOLT 12 offers. The
