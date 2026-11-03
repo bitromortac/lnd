@@ -967,6 +967,455 @@ func (*DisableOfferResponse) Descriptor() ([]byte, []int) {
 	return file_devrpc_dev_proto_rawDescGZIP(), []int{13}
 }
 
+type PayOfferRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The bech32-encoded offer string (lno1...).
+	Offer string `protobuf:"bytes,1,opt,name=offer,proto3" json:"offer,omitempty"`
+	// The amount in millisatoshis. Required when the offer does not
+	// specify a fixed amount.
+	AmountMsat uint64 `protobuf:"varint,2,opt,name=amount_msat,json=amountMsat,proto3" json:"amount_msat,omitempty"`
+	// The number of items to request. Required when the offer
+	// supports quantity selection.
+	Quantity uint64 `protobuf:"varint,3,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	// An optional payer note included in the invoice request.
+	PayerNote string `protobuf:"bytes,4,opt,name=payer_note,json=payerNote,proto3" json:"payer_note,omitempty"`
+	// Timeout in seconds to wait for the invoice reply during
+	// negotiation. Defaults to 60 if unset or zero.
+	TimeoutSeconds uint64 `protobuf:"varint,5,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
+	// Maximum fee in millisatoshis to pay for routing. If zero, a
+	// default percentage of the payment amount is used.
+	FeeLimitMsat int64 `protobuf:"varint,6,opt,name=fee_limit_msat,json=feeLimitMsat,proto3" json:"fee_limit_msat,omitempty"`
+	// The caller's idempotency key for this payment. A call with a key
+	// that already has a payment returns that payment instead of paying
+	// again, and a key used with other parameters is refused. If empty,
+	// the node generates a random key and reports it in the updates.
+	IdempotencyKey []byte `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PayOfferRequest) Reset() {
+	*x = PayOfferRequest{}
+	mi := &file_devrpc_dev_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayOfferRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayOfferRequest) ProtoMessage() {}
+
+func (x *PayOfferRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_devrpc_dev_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayOfferRequest.ProtoReflect.Descriptor instead.
+func (*PayOfferRequest) Descriptor() ([]byte, []int) {
+	return file_devrpc_dev_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *PayOfferRequest) GetOffer() string {
+	if x != nil {
+		return x.Offer
+	}
+	return ""
+}
+
+func (x *PayOfferRequest) GetAmountMsat() uint64 {
+	if x != nil {
+		return x.AmountMsat
+	}
+	return 0
+}
+
+func (x *PayOfferRequest) GetQuantity() uint64 {
+	if x != nil {
+		return x.Quantity
+	}
+	return 0
+}
+
+func (x *PayOfferRequest) GetPayerNote() string {
+	if x != nil {
+		return x.PayerNote
+	}
+	return ""
+}
+
+func (x *PayOfferRequest) GetTimeoutSeconds() uint64 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
+}
+
+func (x *PayOfferRequest) GetFeeLimitMsat() int64 {
+	if x != nil {
+		return x.FeeLimitMsat
+	}
+	return 0
+}
+
+func (x *PayOfferRequest) GetIdempotencyKey() []byte {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return nil
+}
+
+type PayOfferUpdate struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Update:
+	//
+	//	*PayOfferUpdate_InvoiceRequestSent
+	//	*PayOfferUpdate_InvoiceReceived
+	//	*PayOfferUpdate_PaymentResult
+	Update        isPayOfferUpdate_Update `protobuf_oneof:"update"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayOfferUpdate) Reset() {
+	*x = PayOfferUpdate{}
+	mi := &file_devrpc_dev_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayOfferUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayOfferUpdate) ProtoMessage() {}
+
+func (x *PayOfferUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_devrpc_dev_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayOfferUpdate.ProtoReflect.Descriptor instead.
+func (*PayOfferUpdate) Descriptor() ([]byte, []int) {
+	return file_devrpc_dev_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PayOfferUpdate) GetUpdate() isPayOfferUpdate_Update {
+	if x != nil {
+		return x.Update
+	}
+	return nil
+}
+
+func (x *PayOfferUpdate) GetInvoiceRequestSent() *PayOfferInvoiceRequestSent {
+	if x != nil {
+		if x, ok := x.Update.(*PayOfferUpdate_InvoiceRequestSent); ok {
+			return x.InvoiceRequestSent
+		}
+	}
+	return nil
+}
+
+func (x *PayOfferUpdate) GetInvoiceReceived() *PayOfferInvoiceReceived {
+	if x != nil {
+		if x, ok := x.Update.(*PayOfferUpdate_InvoiceReceived); ok {
+			return x.InvoiceReceived
+		}
+	}
+	return nil
+}
+
+func (x *PayOfferUpdate) GetPaymentResult() *PayOfferPaymentResult {
+	if x != nil {
+		if x, ok := x.Update.(*PayOfferUpdate_PaymentResult); ok {
+			return x.PaymentResult
+		}
+	}
+	return nil
+}
+
+type isPayOfferUpdate_Update interface {
+	isPayOfferUpdate_Update()
+}
+
+type PayOfferUpdate_InvoiceRequestSent struct {
+	InvoiceRequestSent *PayOfferInvoiceRequestSent `protobuf:"bytes,1,opt,name=invoice_request_sent,json=invoiceRequestSent,proto3,oneof"`
+}
+
+type PayOfferUpdate_InvoiceReceived struct {
+	InvoiceReceived *PayOfferInvoiceReceived `protobuf:"bytes,2,opt,name=invoice_received,json=invoiceReceived,proto3,oneof"`
+}
+
+type PayOfferUpdate_PaymentResult struct {
+	PaymentResult *PayOfferPaymentResult `protobuf:"bytes,3,opt,name=payment_result,json=paymentResult,proto3,oneof"`
+}
+
+func (*PayOfferUpdate_InvoiceRequestSent) isPayOfferUpdate_Update() {}
+
+func (*PayOfferUpdate_InvoiceReceived) isPayOfferUpdate_Update() {}
+
+func (*PayOfferUpdate_PaymentResult) isPayOfferUpdate_Update() {}
+
+type PayOfferInvoiceRequestSent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The decoded offer fields.
+	Offer *DecodeOfferResponse `protobuf:"bytes,1,opt,name=offer,proto3" json:"offer,omitempty"`
+	// The amount being requested in millisatoshis.
+	AmountMsat uint64 `protobuf:"varint,2,opt,name=amount_msat,json=amountMsat,proto3" json:"amount_msat,omitempty"`
+	// The 33-byte compressed ephemeral payer pubkey.
+	InvreqPayerId []byte `protobuf:"bytes,3,opt,name=invreq_payer_id,json=invreqPayerId,proto3" json:"invreq_payer_id,omitempty"`
+	// The idempotency key of this payment. A retry with the same key
+	// returns this payment instead of paying again.
+	IdempotencyKey []byte `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PayOfferInvoiceRequestSent) Reset() {
+	*x = PayOfferInvoiceRequestSent{}
+	mi := &file_devrpc_dev_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayOfferInvoiceRequestSent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayOfferInvoiceRequestSent) ProtoMessage() {}
+
+func (x *PayOfferInvoiceRequestSent) ProtoReflect() protoreflect.Message {
+	mi := &file_devrpc_dev_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayOfferInvoiceRequestSent.ProtoReflect.Descriptor instead.
+func (*PayOfferInvoiceRequestSent) Descriptor() ([]byte, []int) {
+	return file_devrpc_dev_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PayOfferInvoiceRequestSent) GetOffer() *DecodeOfferResponse {
+	if x != nil {
+		return x.Offer
+	}
+	return nil
+}
+
+func (x *PayOfferInvoiceRequestSent) GetAmountMsat() uint64 {
+	if x != nil {
+		return x.AmountMsat
+	}
+	return 0
+}
+
+func (x *PayOfferInvoiceRequestSent) GetInvreqPayerId() []byte {
+	if x != nil {
+		return x.InvreqPayerId
+	}
+	return nil
+}
+
+func (x *PayOfferInvoiceRequestSent) GetIdempotencyKey() []byte {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return nil
+}
+
+type PayOfferInvoiceReceived struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The bech32-encoded BOLT 12 invoice string (lni1...).
+	InvoiceString string `protobuf:"bytes,1,opt,name=invoice_string,json=invoiceString,proto3" json:"invoice_string,omitempty"`
+	// The invoice amount in millisatoshis.
+	InvoiceAmountMsat uint64 `protobuf:"varint,2,opt,name=invoice_amount_msat,json=invoiceAmountMsat,proto3" json:"invoice_amount_msat,omitempty"`
+	// The 32-byte payment hash from the invoice.
+	InvoicePaymentHash []byte `protobuf:"bytes,3,opt,name=invoice_payment_hash,json=invoicePaymentHash,proto3" json:"invoice_payment_hash,omitempty"`
+	// The decoded offer fields.
+	Offer         *DecodeOfferResponse `protobuf:"bytes,4,opt,name=offer,proto3" json:"offer,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PayOfferInvoiceReceived) Reset() {
+	*x = PayOfferInvoiceReceived{}
+	mi := &file_devrpc_dev_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayOfferInvoiceReceived) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayOfferInvoiceReceived) ProtoMessage() {}
+
+func (x *PayOfferInvoiceReceived) ProtoReflect() protoreflect.Message {
+	mi := &file_devrpc_dev_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayOfferInvoiceReceived.ProtoReflect.Descriptor instead.
+func (*PayOfferInvoiceReceived) Descriptor() ([]byte, []int) {
+	return file_devrpc_dev_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *PayOfferInvoiceReceived) GetInvoiceString() string {
+	if x != nil {
+		return x.InvoiceString
+	}
+	return ""
+}
+
+func (x *PayOfferInvoiceReceived) GetInvoiceAmountMsat() uint64 {
+	if x != nil {
+		return x.InvoiceAmountMsat
+	}
+	return 0
+}
+
+func (x *PayOfferInvoiceReceived) GetInvoicePaymentHash() []byte {
+	if x != nil {
+		return x.InvoicePaymentHash
+	}
+	return nil
+}
+
+func (x *PayOfferInvoiceReceived) GetOffer() *DecodeOfferResponse {
+	if x != nil {
+		return x.Offer
+	}
+	return nil
+}
+
+type PayOfferPaymentResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The 32-byte payment preimage proving settlement.
+	PaymentPreimage []byte `protobuf:"bytes,1,opt,name=payment_preimage,json=paymentPreimage,proto3" json:"payment_preimage,omitempty"`
+	// The 32-byte payment hash.
+	PaymentHash []byte `protobuf:"bytes,2,opt,name=payment_hash,json=paymentHash,proto3" json:"payment_hash,omitempty"`
+	// The settled amount in millisatoshis.
+	AmountMsat uint64 `protobuf:"varint,3,opt,name=amount_msat,json=amountMsat,proto3" json:"amount_msat,omitempty"`
+	// The bech32-encoded BOLT 12 invoice string (lni1...).
+	InvoiceString string `protobuf:"bytes,4,opt,name=invoice_string,json=invoiceString,proto3" json:"invoice_string,omitempty"`
+	// The 33-byte compressed ephemeral payer pubkey from the
+	// invoice request.
+	InvreqPayerId []byte `protobuf:"bytes,5,opt,name=invreq_payer_id,json=invreqPayerId,proto3" json:"invreq_payer_id,omitempty"`
+	// The decoded offer fields from the invoice for convenience.
+	Offer *DecodeOfferResponse `protobuf:"bytes,6,opt,name=offer,proto3" json:"offer,omitempty"`
+	// The idempotency key of this payment.
+	IdempotencyKey []byte `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PayOfferPaymentResult) Reset() {
+	*x = PayOfferPaymentResult{}
+	mi := &file_devrpc_dev_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayOfferPaymentResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayOfferPaymentResult) ProtoMessage() {}
+
+func (x *PayOfferPaymentResult) ProtoReflect() protoreflect.Message {
+	mi := &file_devrpc_dev_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayOfferPaymentResult.ProtoReflect.Descriptor instead.
+func (*PayOfferPaymentResult) Descriptor() ([]byte, []int) {
+	return file_devrpc_dev_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *PayOfferPaymentResult) GetPaymentPreimage() []byte {
+	if x != nil {
+		return x.PaymentPreimage
+	}
+	return nil
+}
+
+func (x *PayOfferPaymentResult) GetPaymentHash() []byte {
+	if x != nil {
+		return x.PaymentHash
+	}
+	return nil
+}
+
+func (x *PayOfferPaymentResult) GetAmountMsat() uint64 {
+	if x != nil {
+		return x.AmountMsat
+	}
+	return 0
+}
+
+func (x *PayOfferPaymentResult) GetInvoiceString() string {
+	if x != nil {
+		return x.InvoiceString
+	}
+	return ""
+}
+
+func (x *PayOfferPaymentResult) GetInvreqPayerId() []byte {
+	if x != nil {
+		return x.InvreqPayerId
+	}
+	return nil
+}
+
+func (x *PayOfferPaymentResult) GetOffer() *DecodeOfferResponse {
+	if x != nil {
+		return x.Offer
+	}
+	return nil
+}
+
+func (x *PayOfferPaymentResult) GetIdempotencyKey() []byte {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return nil
+}
+
 var File_devrpc_dev_proto protoreflect.FileDescriptor
 
 const file_devrpc_dev_proto_rawDesc = "" +
@@ -1044,7 +1493,42 @@ const file_devrpc_dev_proto_rawDesc = "" +
 	"\x13DisableOfferRequest\x12\x1d\n" +
 	"\n" +
 	"offer_hash\x18\x01 \x01(\fR\tofferHash\"\x16\n" +
-	"\x14DisableOfferResponse2\xf9\x03\n" +
+	"\x14DisableOfferResponse\"\xfb\x01\n" +
+	"\x0fPayOfferRequest\x12\x14\n" +
+	"\x05offer\x18\x01 \x01(\tR\x05offer\x12\x1f\n" +
+	"\vamount_msat\x18\x02 \x01(\x04R\n" +
+	"amountMsat\x12\x1a\n" +
+	"\bquantity\x18\x03 \x01(\x04R\bquantity\x12\x1d\n" +
+	"\n" +
+	"payer_note\x18\x04 \x01(\tR\tpayerNote\x12'\n" +
+	"\x0ftimeout_seconds\x18\x05 \x01(\x04R\x0etimeoutSeconds\x12$\n" +
+	"\x0efee_limit_msat\x18\x06 \x01(\x03R\ffeeLimitMsat\x12'\n" +
+	"\x0fidempotency_key\x18\a \x01(\fR\x0eidempotencyKey\"\x88\x02\n" +
+	"\x0ePayOfferUpdate\x12V\n" +
+	"\x14invoice_request_sent\x18\x01 \x01(\v2\".devrpc.PayOfferInvoiceRequestSentH\x00R\x12invoiceRequestSent\x12L\n" +
+	"\x10invoice_received\x18\x02 \x01(\v2\x1f.devrpc.PayOfferInvoiceReceivedH\x00R\x0finvoiceReceived\x12F\n" +
+	"\x0epayment_result\x18\x03 \x01(\v2\x1d.devrpc.PayOfferPaymentResultH\x00R\rpaymentResultB\b\n" +
+	"\x06update\"\xc1\x01\n" +
+	"\x1aPayOfferInvoiceRequestSent\x121\n" +
+	"\x05offer\x18\x01 \x01(\v2\x1b.devrpc.DecodeOfferResponseR\x05offer\x12\x1f\n" +
+	"\vamount_msat\x18\x02 \x01(\x04R\n" +
+	"amountMsat\x12&\n" +
+	"\x0finvreq_payer_id\x18\x03 \x01(\fR\rinvreqPayerId\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\fR\x0eidempotencyKey\"\xd5\x01\n" +
+	"\x17PayOfferInvoiceReceived\x12%\n" +
+	"\x0einvoice_string\x18\x01 \x01(\tR\rinvoiceString\x12.\n" +
+	"\x13invoice_amount_msat\x18\x02 \x01(\x04R\x11invoiceAmountMsat\x120\n" +
+	"\x14invoice_payment_hash\x18\x03 \x01(\fR\x12invoicePaymentHash\x121\n" +
+	"\x05offer\x18\x04 \x01(\v2\x1b.devrpc.DecodeOfferResponseR\x05offer\"\xb1\x02\n" +
+	"\x15PayOfferPaymentResult\x12)\n" +
+	"\x10payment_preimage\x18\x01 \x01(\fR\x0fpaymentPreimage\x12!\n" +
+	"\fpayment_hash\x18\x02 \x01(\fR\vpaymentHash\x12\x1f\n" +
+	"\vamount_msat\x18\x03 \x01(\x04R\n" +
+	"amountMsat\x12%\n" +
+	"\x0einvoice_string\x18\x04 \x01(\tR\rinvoiceString\x12&\n" +
+	"\x0finvreq_payer_id\x18\x05 \x01(\fR\rinvreqPayerId\x121\n" +
+	"\x05offer\x18\x06 \x01(\v2\x1b.devrpc.DecodeOfferResponseR\x05offer\x12'\n" +
+	"\x0fidempotency_key\x18\a \x01(\fR\x0eidempotencyKey2\xb8\x04\n" +
 	"\x03Dev\x12?\n" +
 	"\vImportGraph\x12\x13.lnrpc.ChannelGraph\x1a\x1b.devrpc.ImportGraphResponse\x12@\n" +
 	"\aQuiesce\x12\x19.devrpc.QuiescenceRequest\x1a\x1a.devrpc.QuiescenceResponse\x12F\n" +
@@ -1053,7 +1537,8 @@ const file_devrpc_dev_proto_rawDesc = "" +
 	"\x0eRequestInvoice\x12\x1d.devrpc.RequestInvoiceRequest\x1a\x1e.devrpc.RequestInvoiceResponse\x12C\n" +
 	"\n" +
 	"ListOffers\x12\x19.devrpc.ListOffersRequest\x1a\x1a.devrpc.ListOffersResponse\x12I\n" +
-	"\fDisableOffer\x12\x1b.devrpc.DisableOfferRequest\x1a\x1c.devrpc.DisableOfferResponseB.Z,github.com/lightningnetwork/lnd/lnrpc/devrpcb\x06proto3"
+	"\fDisableOffer\x12\x1b.devrpc.DisableOfferRequest\x1a\x1c.devrpc.DisableOfferResponse\x12=\n" +
+	"\bPayOffer\x12\x17.devrpc.PayOfferRequest\x1a\x16.devrpc.PayOfferUpdate0\x01B.Z,github.com/lightningnetwork/lnd/lnrpc/devrpcb\x06proto3"
 
 var (
 	file_devrpc_dev_proto_rawDescOnce sync.Once
@@ -1067,52 +1552,65 @@ func file_devrpc_dev_proto_rawDescGZIP() []byte {
 	return file_devrpc_dev_proto_rawDescData
 }
 
-var file_devrpc_dev_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_devrpc_dev_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_devrpc_dev_proto_goTypes = []any{
-	(*ImportGraphResponse)(nil),     // 0: devrpc.ImportGraphResponse
-	(*QuiescenceRequest)(nil),       // 1: devrpc.QuiescenceRequest
-	(*QuiescenceResponse)(nil),      // 2: devrpc.QuiescenceResponse
-	(*CreateOfferRequest)(nil),      // 3: devrpc.CreateOfferRequest
-	(*CreateOfferResponse)(nil),     // 4: devrpc.CreateOfferResponse
-	(*DecodeOfferRequest)(nil),      // 5: devrpc.DecodeOfferRequest
-	(*DecodeOfferResponse)(nil),     // 6: devrpc.DecodeOfferResponse
-	(*RequestInvoiceRequest)(nil),   // 7: devrpc.RequestInvoiceRequest
-	(*RequestInvoiceResponse)(nil),  // 8: devrpc.RequestInvoiceResponse
-	(*ListOffersRequest)(nil),       // 9: devrpc.ListOffersRequest
-	(*Offer)(nil),                   // 10: devrpc.Offer
-	(*ListOffersResponse)(nil),      // 11: devrpc.ListOffersResponse
-	(*DisableOfferRequest)(nil),     // 12: devrpc.DisableOfferRequest
-	(*DisableOfferResponse)(nil),    // 13: devrpc.DisableOfferResponse
-	(*lnrpc.ChannelPoint)(nil),      // 14: lnrpc.ChannelPoint
-	(*lnrpc.BlindedPathConfig)(nil), // 15: lnrpc.BlindedPathConfig
-	(*lnrpc.BlindedPath)(nil),       // 16: lnrpc.BlindedPath
-	(*lnrpc.ChannelGraph)(nil),      // 17: lnrpc.ChannelGraph
+	(*ImportGraphResponse)(nil),        // 0: devrpc.ImportGraphResponse
+	(*QuiescenceRequest)(nil),          // 1: devrpc.QuiescenceRequest
+	(*QuiescenceResponse)(nil),         // 2: devrpc.QuiescenceResponse
+	(*CreateOfferRequest)(nil),         // 3: devrpc.CreateOfferRequest
+	(*CreateOfferResponse)(nil),        // 4: devrpc.CreateOfferResponse
+	(*DecodeOfferRequest)(nil),         // 5: devrpc.DecodeOfferRequest
+	(*DecodeOfferResponse)(nil),        // 6: devrpc.DecodeOfferResponse
+	(*RequestInvoiceRequest)(nil),      // 7: devrpc.RequestInvoiceRequest
+	(*RequestInvoiceResponse)(nil),     // 8: devrpc.RequestInvoiceResponse
+	(*ListOffersRequest)(nil),          // 9: devrpc.ListOffersRequest
+	(*Offer)(nil),                      // 10: devrpc.Offer
+	(*ListOffersResponse)(nil),         // 11: devrpc.ListOffersResponse
+	(*DisableOfferRequest)(nil),        // 12: devrpc.DisableOfferRequest
+	(*DisableOfferResponse)(nil),       // 13: devrpc.DisableOfferResponse
+	(*PayOfferRequest)(nil),            // 14: devrpc.PayOfferRequest
+	(*PayOfferUpdate)(nil),             // 15: devrpc.PayOfferUpdate
+	(*PayOfferInvoiceRequestSent)(nil), // 16: devrpc.PayOfferInvoiceRequestSent
+	(*PayOfferInvoiceReceived)(nil),    // 17: devrpc.PayOfferInvoiceReceived
+	(*PayOfferPaymentResult)(nil),      // 18: devrpc.PayOfferPaymentResult
+	(*lnrpc.ChannelPoint)(nil),         // 19: lnrpc.ChannelPoint
+	(*lnrpc.BlindedPathConfig)(nil),    // 20: lnrpc.BlindedPathConfig
+	(*lnrpc.BlindedPath)(nil),          // 21: lnrpc.BlindedPath
+	(*lnrpc.ChannelGraph)(nil),         // 22: lnrpc.ChannelGraph
 }
 var file_devrpc_dev_proto_depIdxs = []int32{
-	14, // 0: devrpc.QuiescenceRequest.chan_id:type_name -> lnrpc.ChannelPoint
-	15, // 1: devrpc.CreateOfferRequest.blinded_path_config:type_name -> lnrpc.BlindedPathConfig
-	16, // 2: devrpc.DecodeOfferResponse.offer_paths:type_name -> lnrpc.BlindedPath
+	19, // 0: devrpc.QuiescenceRequest.chan_id:type_name -> lnrpc.ChannelPoint
+	20, // 1: devrpc.CreateOfferRequest.blinded_path_config:type_name -> lnrpc.BlindedPathConfig
+	21, // 2: devrpc.DecodeOfferResponse.offer_paths:type_name -> lnrpc.BlindedPath
 	6,  // 3: devrpc.RequestInvoiceResponse.offer:type_name -> devrpc.DecodeOfferResponse
 	10, // 4: devrpc.ListOffersResponse.offers:type_name -> devrpc.Offer
-	17, // 5: devrpc.Dev.ImportGraph:input_type -> lnrpc.ChannelGraph
-	1,  // 6: devrpc.Dev.Quiesce:input_type -> devrpc.QuiescenceRequest
-	3,  // 7: devrpc.Dev.CreateOffer:input_type -> devrpc.CreateOfferRequest
-	5,  // 8: devrpc.Dev.DecodeOffer:input_type -> devrpc.DecodeOfferRequest
-	7,  // 9: devrpc.Dev.RequestInvoice:input_type -> devrpc.RequestInvoiceRequest
-	9,  // 10: devrpc.Dev.ListOffers:input_type -> devrpc.ListOffersRequest
-	12, // 11: devrpc.Dev.DisableOffer:input_type -> devrpc.DisableOfferRequest
-	0,  // 12: devrpc.Dev.ImportGraph:output_type -> devrpc.ImportGraphResponse
-	2,  // 13: devrpc.Dev.Quiesce:output_type -> devrpc.QuiescenceResponse
-	4,  // 14: devrpc.Dev.CreateOffer:output_type -> devrpc.CreateOfferResponse
-	6,  // 15: devrpc.Dev.DecodeOffer:output_type -> devrpc.DecodeOfferResponse
-	8,  // 16: devrpc.Dev.RequestInvoice:output_type -> devrpc.RequestInvoiceResponse
-	11, // 17: devrpc.Dev.ListOffers:output_type -> devrpc.ListOffersResponse
-	13, // 18: devrpc.Dev.DisableOffer:output_type -> devrpc.DisableOfferResponse
-	12, // [12:19] is the sub-list for method output_type
-	5,  // [5:12] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	16, // 5: devrpc.PayOfferUpdate.invoice_request_sent:type_name -> devrpc.PayOfferInvoiceRequestSent
+	17, // 6: devrpc.PayOfferUpdate.invoice_received:type_name -> devrpc.PayOfferInvoiceReceived
+	18, // 7: devrpc.PayOfferUpdate.payment_result:type_name -> devrpc.PayOfferPaymentResult
+	6,  // 8: devrpc.PayOfferInvoiceRequestSent.offer:type_name -> devrpc.DecodeOfferResponse
+	6,  // 9: devrpc.PayOfferInvoiceReceived.offer:type_name -> devrpc.DecodeOfferResponse
+	6,  // 10: devrpc.PayOfferPaymentResult.offer:type_name -> devrpc.DecodeOfferResponse
+	22, // 11: devrpc.Dev.ImportGraph:input_type -> lnrpc.ChannelGraph
+	1,  // 12: devrpc.Dev.Quiesce:input_type -> devrpc.QuiescenceRequest
+	3,  // 13: devrpc.Dev.CreateOffer:input_type -> devrpc.CreateOfferRequest
+	5,  // 14: devrpc.Dev.DecodeOffer:input_type -> devrpc.DecodeOfferRequest
+	7,  // 15: devrpc.Dev.RequestInvoice:input_type -> devrpc.RequestInvoiceRequest
+	9,  // 16: devrpc.Dev.ListOffers:input_type -> devrpc.ListOffersRequest
+	12, // 17: devrpc.Dev.DisableOffer:input_type -> devrpc.DisableOfferRequest
+	14, // 18: devrpc.Dev.PayOffer:input_type -> devrpc.PayOfferRequest
+	0,  // 19: devrpc.Dev.ImportGraph:output_type -> devrpc.ImportGraphResponse
+	2,  // 20: devrpc.Dev.Quiesce:output_type -> devrpc.QuiescenceResponse
+	4,  // 21: devrpc.Dev.CreateOffer:output_type -> devrpc.CreateOfferResponse
+	6,  // 22: devrpc.Dev.DecodeOffer:output_type -> devrpc.DecodeOfferResponse
+	8,  // 23: devrpc.Dev.RequestInvoice:output_type -> devrpc.RequestInvoiceResponse
+	11, // 24: devrpc.Dev.ListOffers:output_type -> devrpc.ListOffersResponse
+	13, // 25: devrpc.Dev.DisableOffer:output_type -> devrpc.DisableOfferResponse
+	15, // 26: devrpc.Dev.PayOffer:output_type -> devrpc.PayOfferUpdate
+	19, // [19:27] is the sub-list for method output_type
+	11, // [11:19] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_devrpc_dev_proto_init() }
@@ -1121,13 +1619,18 @@ func file_devrpc_dev_proto_init() {
 		return
 	}
 	file_devrpc_dev_proto_msgTypes[3].OneofWrappers = []any{}
+	file_devrpc_dev_proto_msgTypes[15].OneofWrappers = []any{
+		(*PayOfferUpdate_InvoiceRequestSent)(nil),
+		(*PayOfferUpdate_InvoiceReceived)(nil),
+		(*PayOfferUpdate_PaymentResult)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_devrpc_dev_proto_rawDesc), len(file_devrpc_dev_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

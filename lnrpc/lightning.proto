@@ -4499,6 +4499,12 @@ message Payment {
     wire message for this payment.
     */
     map<uint64, bytes> first_hop_custom_records = 17;
+
+    /*
+    The 32-byte hash of the offer this BOLT 12 payment pays. Empty for
+    BOLT 11 payments.
+    */
+    bytes offer_hash = 18;
 }
 
 message HTLCAttempt {
@@ -4580,6 +4586,10 @@ message ListPaymentsRequest {
     // If set, omit hop-level route data for HTLC attempts to reduce query
     // cost and response size.
     bool omit_hops = 8;
+
+    // If set, return only payments of the BOLT 12 offer with this 32-byte
+    // offer hash.
+    bytes offer_hash = 9;
 }
 
 message ListPaymentsResponse {

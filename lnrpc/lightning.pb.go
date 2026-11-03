@@ -14185,8 +14185,12 @@ type Payment struct {
 	//The custom TLV records that were sent to the first hop as part of the HTLC
 	//wire message for this payment.
 	FirstHopCustomRecords map[uint64][]byte `protobuf:"bytes,17,rep,name=first_hop_custom_records,json=firstHopCustomRecords,proto3" json:"first_hop_custom_records,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	//
+	//The 32-byte hash of the offer this BOLT 12 payment pays. Empty for
+	//BOLT 11 payments.
+	OfferHash     []byte `protobuf:"bytes,18,opt,name=offer_hash,json=offerHash,proto3" json:"offer_hash,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Payment) Reset() {
@@ -14334,6 +14338,13 @@ func (x *Payment) GetFirstHopCustomRecords() map[uint64][]byte {
 	return nil
 }
 
+func (x *Payment) GetOfferHash() []byte {
+	if x != nil {
+		return x.OfferHash
+	}
+	return nil
+}
+
 type HTLCAttempt struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The unique ID that is used for this attempt.
@@ -14471,7 +14482,10 @@ type ListPaymentsRequest struct {
 	CreationDateEnd uint64 `protobuf:"varint,7,opt,name=creation_date_end,json=creationDateEnd,proto3" json:"creation_date_end,omitempty"`
 	// If set, omit hop-level route data for HTLC attempts to reduce query
 	// cost and response size.
-	OmitHops      bool `protobuf:"varint,8,opt,name=omit_hops,json=omitHops,proto3" json:"omit_hops,omitempty"`
+	OmitHops bool `protobuf:"varint,8,opt,name=omit_hops,json=omitHops,proto3" json:"omit_hops,omitempty"`
+	// If set, return only payments of the BOLT 12 offer with this 32-byte
+	// offer hash.
+	OfferHash     []byte `protobuf:"bytes,9,opt,name=offer_hash,json=offerHash,proto3" json:"offer_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -14560,6 +14574,13 @@ func (x *ListPaymentsRequest) GetOmitHops() bool {
 		return x.OmitHops
 	}
 	return false
+}
+
+func (x *ListPaymentsRequest) GetOfferHash() []byte {
+	if x != nil {
+		return x.OfferHash
+	}
+	return nil
 }
 
 type ListPaymentsResponse struct {
@@ -20263,7 +20284,7 @@ const file_lightning_proto_rawDesc = "" +
 	"\x15DelCanceledInvoiceReq\x12!\n" +
 	"\finvoice_hash\x18\x01 \x01(\tR\vinvoiceHash\"0\n" +
 	"\x16DelCanceledInvoiceResp\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\"\xcb\x06\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\"\xea\x06\n" +
 	"\aPayment\x12!\n" +
 	"\fpayment_hash\x18\x01 \x01(\tR\vpaymentHash\x12\x18\n" +
 	"\x05value\x18\x02 \x01(\x03B\x02\x18\x01R\x05value\x12'\n" +
@@ -20282,7 +20303,9 @@ const file_lightning_proto_rawDesc = "" +
 	"\x05htlcs\x18\x0e \x03(\v2\x12.lnrpc.HTLCAttemptR\x05htlcs\x12#\n" +
 	"\rpayment_index\x18\x0f \x01(\x04R\fpaymentIndex\x12B\n" +
 	"\x0efailure_reason\x18\x10 \x01(\x0e2\x1b.lnrpc.PaymentFailureReasonR\rfailureReason\x12b\n" +
-	"\x18first_hop_custom_records\x18\x11 \x03(\v2).lnrpc.Payment.FirstHopCustomRecordsEntryR\x15firstHopCustomRecords\x1aH\n" +
+	"\x18first_hop_custom_records\x18\x11 \x03(\v2).lnrpc.Payment.FirstHopCustomRecordsEntryR\x15firstHopCustomRecords\x12\x1d\n" +
+	"\n" +
+	"offer_hash\x18\x12 \x01(\fR\tofferHash\x1aH\n" +
 	"\x1aFirstHopCustomRecordsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x04R\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"Y\n" +
@@ -20307,7 +20330,7 @@ const file_lightning_proto_rawDesc = "" +
 	"\tIN_FLIGHT\x10\x00\x12\r\n" +
 	"\tSUCCEEDED\x10\x01\x12\n" +
 	"\n" +
-	"\x06FAILED\x10\x02\"\xd1\x02\n" +
+	"\x06FAILED\x10\x02\"\xf0\x02\n" +
 	"\x13ListPaymentsRequest\x12-\n" +
 	"\x12include_incomplete\x18\x01 \x01(\bR\x11includeIncomplete\x12!\n" +
 	"\findex_offset\x18\x02 \x01(\x04R\vindexOffset\x12!\n" +
@@ -20316,7 +20339,9 @@ const file_lightning_proto_rawDesc = "" +
 	"\x14count_total_payments\x18\x05 \x01(\bR\x12countTotalPayments\x12.\n" +
 	"\x13creation_date_start\x18\x06 \x01(\x04R\x11creationDateStart\x12*\n" +
 	"\x11creation_date_end\x18\a \x01(\x04R\x0fcreationDateEnd\x12\x1b\n" +
-	"\tomit_hops\x18\b \x01(\bR\bomitHops\"\xca\x01\n" +
+	"\tomit_hops\x18\b \x01(\bR\bomitHops\x12\x1d\n" +
+	"\n" +
+	"offer_hash\x18\t \x01(\fR\tofferHash\"\xca\x01\n" +
 	"\x14ListPaymentsResponse\x12*\n" +
 	"\bpayments\x18\x01 \x03(\v2\x0e.lnrpc.PaymentR\bpayments\x12,\n" +
 	"\x12first_index_offset\x18\x02 \x01(\x04R\x10firstIndexOffset\x12*\n" +

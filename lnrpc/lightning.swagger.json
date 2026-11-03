@@ -2334,6 +2334,14 @@
             "in": "query",
             "required": false,
             "type": "boolean"
+          },
+          {
+            "name": "offer_hash",
+            "description": "If set, return only payments of the BOLT 12 offer with this 32-byte\noffer hash.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "byte"
           }
         ],
         "tags": [
@@ -6975,6 +6983,11 @@
             "format": "byte"
           },
           "description": "The custom TLV records that were sent to the first hop as part of the HTLC\nwire message for this payment."
+        },
+        "offer_hash": {
+          "type": "string",
+          "format": "byte",
+          "description": "The 32-byte hash of the offer this BOLT 12 payment pays. Empty for\nBOLT 11 payments."
         }
       }
     },

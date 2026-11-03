@@ -24,4 +24,8 @@ type Bolt12Backend interface {
 	// DisableOffer disables the offer with the given offer hash. It
 	// returns offers.ErrOfferNotFound if the node has no such offer.
 	DisableOffer(ctx context.Context, offerHash [32]byte) error
+
+	// PayOffer pays an offer and streams the negotiation and payment
+	// updates.
+	PayOffer(req *PayOfferRequest, stream Dev_PayOfferServer) error
 }

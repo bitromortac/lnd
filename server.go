@@ -387,6 +387,10 @@ type server struct {
 
 	controlTower routing.ControlTower
 
+	// bolt12Signer signs BOLT 12 messages with the node key and derives
+	// the payer keys of offer payments. It is nil when BOLT 12 is off.
+	bolt12Signer bolt12handler.Signer
+
 	// bolt12PathIDKey computes the path ids of the blinded paths that this
 	// node makes to itself.
 	bolt12PathIDKey bolt12handler.PathIDKey
@@ -1003,6 +1007,7 @@ func newServer(ctx context.Context, cfg *Config, listenAddrs []net.Addr,
 			cc.KeyRing, nodeKeyDesc.KeyLocator,
 			nodeKeyECDH.PubKey(),
 		)
+		s.bolt12Signer = signer
 		s.bolt12Replier = bolt12handler.NewServerOnionReplier(
 			s, s.findReplyRoute,
 		)
