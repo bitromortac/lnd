@@ -793,6 +793,34 @@ func (h *HarnessRPC) DecodeOffer(
 	return resp
 }
 
+// ListOffers makes an RPC call to the node's dev ListOffers and returns the
+// response.
+func (h *HarnessRPC) ListOffers(
+	req *devrpc.ListOffersRequest) *devrpc.ListOffersResponse {
+
+	ctxt, cancel := context.WithTimeout(h.runCtx, DefaultTimeout)
+	defer cancel()
+
+	resp, err := h.Dev.ListOffers(ctxt, req)
+	h.NoError(err, "ListOffers")
+
+	return resp
+}
+
+// DisableOffer makes an RPC call to the node's dev DisableOffer and returns
+// the response.
+func (h *HarnessRPC) DisableOffer(
+	req *devrpc.DisableOfferRequest) *devrpc.DisableOfferResponse {
+
+	ctxt, cancel := context.WithTimeout(h.runCtx, DefaultTimeout)
+	defer cancel()
+
+	resp, err := h.Dev.DisableOffer(ctxt, req)
+	h.NoError(err, "DisableOffer")
+
+	return resp
+}
+
 // GetChanInfo makes a RPC call to the node's GetChanInfo and returns the
 // response.
 func (h *HarnessRPC) GetChanInfo(

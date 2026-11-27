@@ -132,6 +132,88 @@ func decodeOffer(ctx *cli.Context) error {
 	return nil
 }
 
+// ListOffersCommand defines the lncli listoffers command.
+var ListOffersCommand = cli.Command{
+	Name:     "listoffers",
+	Category: "Offers",
+	Usage:    "List the BOLT 12 offers of this node.",
+	Description: `
+	List the BOLT 12 offers of this node in creation order, with
+	their offer hash and whether they are disabled. Pass the
+	last_index_offset of a response as --index_offset to get the
+	next page.`,
+	Flags: []cli.Flag{
+		cli.Uint64Flag{
+			Name: "index_offset",
+			Usage: "the index of the offer after which the " +
+				"list starts",
+		},
+		cli.UintFlag{
+			Name:  "max_offers",
+			Usage: "the maximum number of offers to return",
+			Value: 100,
+		},
+	},
+	Action: actionDecorator(listOffers),
+}
+
+func listOffers(ctx *cli.Context) error {
+	ctxc := getContext()
+	client, cleanUp := getDevClient(ctx)
+	defer cleanUp()
+
+	resp, err := client.ListOffers(ctxc, &devrpc.ListOffersRequest{
+		IndexOffset:  ctx.Uint64("index_offset"),
+		NumMaxOffers: uint32(ctx.Uint("max_offers")),
+	})
+	if err != nil {
+		return err
+	}
+
+	printRespJSON(resp)
+
+	return nil
+}
+
+// DisableOfferCommand defines the lncli disableoffer command.
+var DisableOfferCommand = cli.Command{
+	Name:     "disableoffer",
+	Category: "Offers",
+	Usage:    "Disable a BOLT 12 offer of this node.",
+	Description: `
+	Disable the offer with the given hex-encoded offer hash. A
+	disabled offer takes no new invoice requests and no new
+	payments, also not for the invoices it already issued.`,
+	ArgsUsage: "offer_hash",
+	Action:    actionDecorator(disableOffer),
+}
+
+func disableOffer(ctx *cli.Context) error {
+	ctxc := getContext()
+	client, cleanUp := getDevClient(ctx)
+	defer cleanUp()
+
+	if ctx.NArg() == 0 {
+		return fmt.Errorf("offer_hash argument required")
+	}
+
+	offerHash, err := hex.DecodeString(ctx.Args().First())
+	if err != nil {
+		return fmt.Errorf("decode offer_hash: %w", err)
+	}
+
+	resp, err := client.DisableOffer(ctxc, &devrpc.DisableOfferRequest{
+		OfferHash: offerHash,
+	})
+	if err != nil {
+		return err
+	}
+
+	printRespJSON(resp)
+
+	return nil
+}
+
 func createOffer(ctx *cli.Context) error {
 	ctxc := getContext()
 	client, cleanUp := getDevClient(ctx)

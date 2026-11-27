@@ -26,6 +26,8 @@ func devCommands() []cli.Command {
 		},
 		CreateOfferCommand,
 		DecodeOfferCommand,
+		ListOffersCommand,
+		DisableOfferCommand,
 	}
 }
 

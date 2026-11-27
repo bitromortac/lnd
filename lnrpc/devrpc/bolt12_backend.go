@@ -10,4 +10,13 @@ type Bolt12Backend interface {
 	// DecodeOffer decodes an offer string and returns its fields.
 	DecodeOffer(ctx context.Context,
 		req *DecodeOfferRequest) (*DecodeOfferResponse, error)
+
+	// ListOffers returns at most limit offers of this node whose index is
+	// greater than afterIndex, in creation order.
+	ListOffers(ctx context.Context, afterIndex uint64,
+		limit uint32) ([]*Offer, error)
+
+	// DisableOffer disables the offer with the given offer hash. It
+	// returns offers.ErrOfferNotFound if the node has no such offer.
+	DisableOffer(ctx context.Context, offerHash [32]byte) error
 }

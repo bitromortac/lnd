@@ -57,6 +57,14 @@ var (
 			Entity: "offchain",
 			Action: "read",
 		}},
+		"/devrpc.Dev/ListOffers": {{
+			Entity: "offchain",
+			Action: "read",
+		}},
+		"/devrpc.Dev/DisableOffer": {{
+			Entity: "offchain",
+			Action: "write",
+		}},
 	}
 )
 
@@ -460,4 +468,64 @@ func (s *Server) DecodeOffer(ctx context.Context,
 	}
 
 	return s.cfg.Bolt12Backend.DecodeOffer(ctx, req)
+}
+
+// defaultNumMaxOffers is the number of offers ListOffers returns when the
+// request sets no maximum.
+const defaultNumMaxOffers = 100
+
+// ListOffers returns the offers of this node in creation order.
+func (s *Server) ListOffers(ctx context.Context,
+	req *ListOffersRequest) (*ListOffersResponse, error) {
+
+	if s.cfg.Bolt12Backend == nil {
+		return nil, errBolt12Disabled
+	}
+
+	limit := req.NumMaxOffers
+	if limit == 0 {
+		limit = defaultNumMaxOffers
+	}
+
+	list, err := s.cfg.Bolt12Backend.ListOffers(
+		ctx, req.IndexOffset, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	resp := &ListOffersResponse{
+		Offers: list,
+	}
+	if len(list) > 0 {
+		resp.LastIndexOffset = list[len(list)-1].Index
+	}
+
+	return resp, nil
+}
+
+// DisableOffer disables an offer of this node.
+func (s *Server) DisableOffer(ctx context.Context,
+	req *DisableOfferRequest) (*DisableOfferResponse, error) {
+
+	if s.cfg.Bolt12Backend == nil {
+		return nil, errBolt12Disabled
+	}
+
+	offerHash, err := lntypes.MakeHash(req.OfferHash)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "offer_hash "+
+			"must be 32 bytes")
+	}
+
+	err = s.cfg.Bolt12Backend.DisableOffer(ctx, offerHash)
+	switch {
+	case errors.Is(err, offers.ErrOfferNotFound):
+		return nil, status.Error(codes.NotFound, err.Error())
+
+	case err != nil:
+		return nil, err
+	}
+
+	return &DisableOfferResponse{}, nil
 }
