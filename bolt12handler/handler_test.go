@@ -129,6 +129,25 @@ func (m *mockOfferStore) GetOfferByHash(_ context.Context,
 	return nil, offers.ErrOfferNotFound
 }
 
+// ListOffers returns no offers, because the handler does not list offers.
+func (m *mockOfferStore) ListOffers(_ context.Context, _ int64,
+	_ uint32) ([]*offers.Offer, error) {
+
+	return nil, nil
+}
+
+func (m *mockOfferStore) DisableOffer(_ context.Context,
+	offerHash [32]byte) error {
+
+	o, ok := m.offers[offerHash]
+	if !ok {
+		return offers.ErrOfferNotFound
+	}
+	o.IsDisabled = true
+
+	return nil
+}
+
 // mockReplier captures reply invocations and returns err.
 type mockReplier struct {
 	replies [][]byte

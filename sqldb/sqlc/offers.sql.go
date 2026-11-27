@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+const disableOffer = `-- name: DisableOffer :execrows
+UPDATE offers
+SET is_disabled = TRUE
+WHERE hash = $1
+`
+
+// DisableOffer marks the offer with the given offer hash as disabled and
+// returns the number of rows that matched it.
+func (q *Queries) DisableOffer(ctx context.Context, hash []byte) (int64, error) {
+	result, err := q.db.ExecContext(ctx, disableOffer, hash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getOfferByHash = `-- name: GetOfferByHash :one
 SELECT id, hash, encoded, is_disabled, created_at
 FROM offers
@@ -48,4 +64,49 @@ func (q *Queries) InsertOffer(ctx context.Context, arg InsertOfferParams) (int64
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listOffers = `-- name: ListOffers :many
+SELECT id, hash, encoded, is_disabled, created_at
+FROM offers
+WHERE id > $1
+ORDER BY id ASC
+LIMIT $2
+`
+
+type ListOffersParams struct {
+	IDCursor int64
+	NumLimit int32
+}
+
+// ListOffers returns the offers whose id is greater than id_cursor, in
+// ascending id order. id_cursor is an exclusive lower bound for cursor-based
+// pagination.
+func (q *Queries) ListOffers(ctx context.Context, arg ListOffersParams) ([]Offer, error) {
+	rows, err := q.db.QueryContext(ctx, listOffers, arg.IDCursor, arg.NumLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Offer
+	for rows.Next() {
+		var i Offer
+		if err := rows.Scan(
+			&i.ID,
+			&i.Hash,
+			&i.Encoded,
+			&i.IsDisabled,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

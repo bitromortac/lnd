@@ -5,6 +5,7 @@ package offers
 import (
 	"crypto/sha256"
 	"database/sql"
+	"fmt"
 	"testing"
 	"time"
 
@@ -123,5 +124,82 @@ func TestGetUnknownOffer(t *testing.T) {
 	store := newTestSQLStore(t, newTestFixture(t))
 
 	_, err := store.GetOfferByHash(t.Context(), [32]byte{1})
+	require.ErrorIs(t, err, ErrOfferNotFound)
+}
+
+// insertTestOffers inserts n offers with distinct offer hashes and returns
+// them in insertion order.
+func insertTestOffers(t *testing.T, store *SQLStore, n int) []*Offer {
+	t.Helper()
+
+	inserted := make([]*Offer, 0, n)
+	for i := range n {
+		offer := testOffer()
+		offer.Encoded = fmt.Sprintf("%s%d", offer.Encoded, i)
+		offer.Hash = sha256.Sum256([]byte(offer.Encoded))
+
+		_, err := store.InsertOffer(t.Context(), offer)
+		require.NoError(t, err)
+
+		inserted = append(inserted, offer)
+	}
+
+	return inserted
+}
+
+// TestListOffers verifies that the store lists offers in insertion order and
+// that a caller pages through them with the ID of the last offer it got.
+func TestListOffers(t *testing.T) {
+	t.Parallel()
+
+	store := newTestSQLStore(t, newTestFixture(t))
+	ctx := t.Context()
+
+	got, err := store.ListOffers(ctx, 0, 10)
+	require.NoError(t, err)
+	require.Empty(t, got)
+
+	inserted := insertTestOffers(t, store, 3)
+
+	got, err = store.ListOffers(ctx, 0, 10)
+	require.NoError(t, err)
+	require.Equal(t, inserted, got)
+
+	// A page of two, then the rest after the ID of the last offer.
+	got, err = store.ListOffers(ctx, 0, 2)
+	require.NoError(t, err)
+	require.Equal(t, inserted[:2], got)
+
+	got, err = store.ListOffers(ctx, got[1].ID, 2)
+	require.NoError(t, err)
+	require.Equal(t, inserted[2:], got)
+
+	got, err = store.ListOffers(ctx, inserted[2].ID, 2)
+	require.NoError(t, err)
+	require.Empty(t, got)
+}
+
+// TestDisableOffer verifies that a disabled offer is stored as disabled, that
+// a second disable succeeds, that other offers stay enabled, and that the
+// store rejects an unknown offer hash.
+func TestDisableOffer(t *testing.T) {
+	t.Parallel()
+
+	store := newTestSQLStore(t, newTestFixture(t))
+	ctx := t.Context()
+	inserted := insertTestOffers(t, store, 2)
+
+	require.NoError(t, store.DisableOffer(ctx, inserted[0].Hash))
+	require.NoError(t, store.DisableOffer(ctx, inserted[0].Hash))
+
+	got, err := store.GetOfferByHash(ctx, inserted[0].Hash)
+	require.NoError(t, err)
+	require.True(t, got.IsDisabled)
+
+	got, err = store.GetOfferByHash(ctx, inserted[1].Hash)
+	require.NoError(t, err)
+	require.False(t, got.IsDisabled)
+
+	err = store.DisableOffer(ctx, [32]byte{1})
 	require.ErrorIs(t, err, ErrOfferNotFound)
 }
