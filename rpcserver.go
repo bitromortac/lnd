@@ -36,6 +36,7 @@ import (
 	"github.com/btcsuite/btcwallet/wallet/txauthor"
 	proxy "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/lightningnetwork/lnd/autopilot"
+	"github.com/lightningnetwork/lnd/bolt12"
 	"github.com/lightningnetwork/lnd/build"
 	"github.com/lightningnetwork/lnd/chainreg"
 	"github.com/lightningnetwork/lnd/chanacceptor"
@@ -843,11 +844,15 @@ func (r *rpcServer) addDeps(ctx context.Context, s *server,
 		subServerPerms []lnrpc.MacaroonPerms
 	)
 
-	// The dev RPC creates offers only when the node runs with BOLT 12
+	// The dev RPC serves BOLT 12 only when the node runs with BOLT 12
 	// offers.
-	var offerCreator fn.Option[devrpc.OfferCreator]
+	var (
+		offerCreator  fn.Option[devrpc.OfferCreator]
+		bolt12Backend fn.Option[devrpc.Bolt12Backend]
+	)
 	if s.offerStore != nil {
 		offerCreator = fn.Some[devrpc.OfferCreator](s)
+		bolt12Backend = fn.Some[devrpc.Bolt12Backend](r)
 	}
 
 	// Before we create any of the sub-servers, we need to ensure that all
@@ -863,7 +868,7 @@ func (r *rpcServer) addDeps(ctx context.Context, s *server,
 		genInvoiceFeatures, genAmpInvoiceFeatures,
 		s.getNodeAnnouncement, s.updateAndBroadcastSelfNode, parseAddr,
 		rpcsLog, s.aliasMgr, r.implCfg.AuxDataParser,
-		invoiceHtlcModifier, offerCreator,
+		invoiceHtlcModifier, offerCreator, bolt12Backend,
 	)
 	if err != nil {
 		return err
@@ -8980,6 +8985,146 @@ func marshallBlindedPath(p *lnwire.BlindedPath) *lnrpc.BlindedPath {
 	}
 
 	return bp
+}
+
+// DecodeOffer decodes a bech32-encoded BOLT 12 offer string and returns the
+// decoded fields. This is a stateless utility analogous to DecodePayReq for
+// BOLT 11.
+//
+// NOTE: This is part of the devrpc.Bolt12Backend interface.
+func (r *rpcServer) DecodeOffer(_ context.Context,
+	req *devrpc.DecodeOfferRequest) (*devrpc.DecodeOfferResponse, error) {
+
+	offer, err := bolt12.DecodeOfferString(
+		req.Offer, time.Now(),
+		*r.server.cfg.ActiveNetParams.GenesisHash,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("decode offer: %w", err)
+	}
+
+	return marshalDecodeOfferResponse(offer)
+}
+
+// marshalDecodeOfferResponse extracts a decoded bolt12.Offer into a
+// DecodeOfferResponse. Offer paths whose introduction node is not a public key
+// are dropped with a warn-log so the rest of the offer still ships.
+func marshalDecodeOfferResponse(offer *bolt12.Offer) (
+	*devrpc.DecodeOfferResponse, error) {
+
+	resp := &devrpc.DecodeOfferResponse{}
+
+	offerHash, err := bolt12.OfferHash(offer)
+	if err != nil {
+		return nil, fmt.Errorf("offer hash: %w", err)
+	}
+	resp.OfferHash = offerHash[:]
+
+	offer.OfferDescription.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType10, tlv.Blob]) {
+			resp.Description = string(r.Val)
+		},
+	)
+
+	offer.OfferAmount.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType8, bolt12.TUint64]) {
+			resp.AmountMsat = uint64(r.Val)
+			resp.HasAmount = true
+		},
+	)
+
+	offer.OfferIssuer.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType18, tlv.Blob]) {
+			resp.Issuer = string(r.Val)
+		},
+	)
+
+	offer.OfferAbsoluteExpiry.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType14, bolt12.TUint64]) {
+			resp.AbsoluteExpiry = uint64(r.Val)
+			resp.HasExpiry = true
+		},
+	)
+
+	offer.OfferQuantityMax.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType20, bolt12.TUint64]) {
+			resp.QuantityMax = uint64(r.Val)
+			resp.HasQuantityMax = true
+		},
+	)
+
+	offer.OfferIssuerID.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType22, *btcec.PublicKey]) {
+			resp.OfferIssuerId = r.Val.SerializeCompressed()
+		},
+	)
+
+	offer.OfferPaths.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType16, lnwire.BlindedPaths]) {
+			for _, p := range r.Val.Paths {
+				introNode := p.IntroductionNode
+				intro, ok := introNode.(lnwire.PubkeyIntro)
+				if !ok || intro.Pubkey == nil {
+					rpcsLog.Warnf("Dropping offer path: "+
+						"intro node is not a public "+
+						"key: %T", introNode)
+
+					continue
+				}
+				introPub := intro.Pubkey
+
+				bp := p.BlindingPoint.SerializeCompressed()
+				rpcPath := &lnrpc.BlindedPath{
+					IntroductionNode: introPub.
+						SerializeCompressed(),
+					BlindingPoint: bp,
+				}
+				for _, h := range p.Hops {
+					node := h.BlindedNodeID.
+						SerializeCompressed()
+					rpcPath.BlindedHops = append(
+						rpcPath.BlindedHops,
+						&lnrpc.BlindedHop{
+							BlindedNode: node,
+							EncryptedData: h.
+								EncryptedData,
+						},
+					)
+				}
+				resp.OfferPaths = append(
+					resp.OfferPaths, rpcPath,
+				)
+			}
+		},
+	)
+
+	offer.OfferFeatures.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType12, lnwire.RawFeatureVector]) {
+			var buf bytes.Buffer
+			if err := r.Val.EncodeBase256(&buf); err == nil {
+				resp.Features = buf.Bytes()
+			}
+		},
+	)
+
+	offer.OfferChains.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType2, bolt12.ChainsRecord]) {
+			for _, chain := range r.Val.Chains {
+				resp.Chains = append(
+					resp.Chains,
+					hex.EncodeToString(chain[:]),
+				)
+			}
+		},
+	)
+
+	offer.OfferCurrency.WhenSome(
+		func(r tlv.RecordT[tlv.TlvType6, tlv.Blob]) {
+			resp.Currency = string(r.Val)
+		},
+	)
+
+	return resp, nil
 }
 
 // ListAliases returns the set of all aliases we have ever allocated along with

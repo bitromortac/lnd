@@ -6,6 +6,7 @@ package commands
 import (
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/lightningnetwork/lnd/lnrpc"
@@ -93,6 +94,42 @@ var CreateOfferCommand = cli.Command{
 		},
 	},
 	Action: actionDecorator(createOffer),
+}
+
+// DecodeOfferCommand defines the lncli decodeoffer command.
+var DecodeOfferCommand = cli.Command{
+	Name:     "decodeoffer",
+	Category: "Offers",
+	Usage:    "Decode a BOLT 12 offer string.",
+	Description: `
+	Decode a bech32-encoded BOLT 12 offer string (lno1...) and
+	display its fields. This is a stateless utility analogous to
+	decodepayreq for BOLT 11.`,
+	ArgsUsage: "offer_string",
+	Action:    actionDecorator(decodeOffer),
+}
+
+func decodeOffer(ctx *cli.Context) error {
+	ctxc := getContext()
+	client, cleanUp := getDevClient(ctx)
+	defer cleanUp()
+
+	if ctx.NArg() == 0 {
+		return fmt.Errorf("offer_string argument required")
+	}
+
+	resp, err := client.DecodeOffer(
+		ctxc, &devrpc.DecodeOfferRequest{
+			Offer: ctx.Args().First(),
+		},
+	)
+	if err != nil {
+		return err
+	}
+
+	printRespJSON(resp)
+
+	return nil
 }
 
 func createOffer(ctx *cli.Context) error {
